@@ -47,7 +47,38 @@ Stories without a date are kept and listed last, since their age is unknown.
 
 ## Sample output
 
-SAMPLE_OUTPUT_PLACEHOLDER
+A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:16 UTC printed 103 stories. Excerpt:
+
+```text
+Ukraine strikes Russian bridge to Crimea, Moscow-installed official says
+  BBC World · world · 2026-12-18 14:08 UTC
+  Train services were temporarily suspended following the strikes but the extent of the damage is unclear.
+  https://www.bbc.co.uk/news/articles/cvglrr7804rro?at_medium=RSS&at_campaign=rss
+
+German states back commission to assess possible AfD ban
+  BBC World · world · 2026-12-18 14:01 UTC
+  Twelve of Germany's 16 states have backed the move to examine whether a ban on the AfD would be possible under the constitution.
+  https://www.bbc.co.uk/news/articles/cm7022219kl4o?at_medium=RSS&at_campaign=rss
+
+Using Apple's foundation models in Wolfram Language sessions
+  Hacker News · tech · 2026-12-18 13:52 UTC
+  Comments
+  https://community.wolfram.com/t/using-apples-foundation-models-in-wolfram-language-sessions/28659
+
+...
+
+Trump says he has 'nothing to hide' after Congress overrides Epstein files veto
+  BBC World · world · 2026-12-18 10:44 UTC
+  The rare rebuke of Trump came hours after he vetoed the bill, arguing it put victims' privacy at risk and opened officials to legal "attack".
+  https://www.bbc.co.uk/news/articles/cqj9mmre7v1mo?at_medium=RSS&at_campaign=rss
+  Also reported by: The Guardian World
+```
+
+The same story as JSON Lines (`--json`):
+
+```json
+{"id":"6d86664f37c791274be94fff13b7b40b","title":"Trump says he has 'nothing to hide' after Congress overrides Epstein files veto","url":"https://www.bbc.co.uk/news/articles/cqj9mmre7v1mo?at_medium=RSS&at_campaign=rss","source":"BBC World","category":"world","published_at":"2026-12-18T10:44:25Z","summary":"The rare rebuke of Trump came hours after he vetoed the bill, arguing it put victims' privacy at risk and opened officials to legal \"attack\".","also_reported_by":[{"source":"The Guardian World","url":"https://www.theguardian.com/us-news/live/2026/dec/18/donald-trump-corey-booker-jeffrey-epstein-files-doj-congress-latest-news-updates"}]}
+```
 
 ## JSON output
 
