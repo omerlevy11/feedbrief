@@ -24,8 +24,8 @@ func TestParseValid(t *testing.T) {
 	}
 
 	want := &Config{Feeds: []Feed{
-		{Name: "BBC World", URL: "https://feeds.bbci.co.uk/news/world/rss.xml", Category: "world"},
-		{Name: "Hacker News", URL: "http://news.ycombinator.com/rss"},
+		{Name: "BBC World", URL: "https://feeds.bbci.co.uk/news/world/rss.xml", Category: "world", Trust: TrustStandard},
+		{Name: "Hacker News", URL: "http://news.ycombinator.com/rss", Trust: TrustStandard},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Parse() = %+v, want %+v", got, want)
@@ -33,14 +33,14 @@ func TestParseValid(t *testing.T) {
 }
 
 func TestParseTrimsWhitespace(t *testing.T) {
-	in := `{"feeds": [{"name": "  BBC  ", "url": " https://example.com/rss ", "category": " world "}]}`
+	in := `{"feeds": [{"name": "  BBC  ", "url": " https://example.com/rss ", "category": " world ", "trust": " High "}]}`
 
 	got, err := Parse(strings.NewReader(in))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
 
-	want := Feed{Name: "BBC", URL: "https://example.com/rss", Category: "world"}
+	want := Feed{Name: "BBC", URL: "https://example.com/rss", Category: "world", Trust: TrustHigh}
 	if got.Feeds[0] != want {
 		t.Errorf("feed = %+v, want %+v", got.Feeds[0], want)
 	}
@@ -66,6 +66,11 @@ func TestParseInvalid(t *testing.T) {
 		{"no host", `{"feeds": [{"name":"a","url":"https:///rss"}]}`, `feed 1 ("a"): url has no host`},
 		{"relative url", `{"feeds": [{"name":"a","url":"/rss"}]}`, `feed 1 ("a"): url must use http or https`},
 		{"unparseable url", `{"feeds": [{"name":"a","url":"https://a b.com/%zz"}]}`, `feed 1 ("a"): invalid url`},
+		{"unknown trust", `{"feeds": [{"name":"a","url":"https://a.com","trust":"medium"}]}`, `feed 1 ("a"): trust must be one of high, standard, low`},
+		{"blank blocked domain", `{"feeds": [{"name":"a","url":"https://a.com"}], "blocked_domains": [" "]}`, `blocked domain 1: domain is required`},
+		{"blocked domain with scheme", `{"feeds": [{"name":"a","url":"https://a.com"}], "blocked_domains": ["https://b.com"]}`, `blocked domain 1 ("https://b.com"): must be a bare domain such as example.com`},
+		{"blocked domain with path", `{"feeds": [{"name":"a","url":"https://a.com"}], "blocked_domains": ["b.com/news"]}`, `blocked domain 1 ("b.com/news"): must be a bare domain such as example.com`},
+		{"feed on blocked domain", `{"feeds": [{"name":"AJ","url":"https://www.aljazeera.com/xml/rss/all.xml"}], "blocked_domains": ["aljazeera.com"]}`, `feed 1 ("AJ"): url host www.aljazeera.com is blocked`},
 		{"duplicate name", `{"feeds": [{"name":"BBC","url":"https://a.com"},{"name":"bbc","url":"https://b.com"}]}`, `feed 2 ("bbc"): duplicate name`},
 	}
 	for _, tt := range tests {
@@ -151,5 +156,50 @@ func TestDefaultPath(t *testing.T) {
 	want := filepath.Join(dir, "feedbrief", "config.json")
 	if got != want {
 		t.Errorf("DefaultPath() = %q, want %q", got, want)
+	}
+}
+
+func TestParseBlockedDomains(t *testing.T) {
+	in := `{"feeds": [{"name":"a","url":"https://a.com/rss"}], "blocked_domains": [" AlJazeera.com ", "aljazeera.net"]}`
+
+	got, err := Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	want := []string{"aljazeera.com", "aljazeera.net"}
+	if !reflect.DeepEqual(got.BlockedDomains, want) {
+		t.Errorf("BlockedDomains = %q, want %q", got.BlockedDomains, want)
+	}
+}
+
+func TestBlocked(t *testing.T) {
+	cfg := &Config{BlockedDomains: []string{"aljazeera.com"}}
+
+	tests := []struct {
+		url  string
+		want bool
+	}{
+		{"https://aljazeera.com/news/1", true},
+		{"https://www.aljazeera.com/news/1", true},
+		{"https://WWW.AlJazeera.com:443/news/1", true},
+		{"https://aljazeera.com./news/1", true},
+		{"https://notaljazeera.com/news/1", false},
+		{"https://aljazeera.com.example.org/news/1", false},
+		{"https://example.com/?ref=aljazeera.com", false},
+		{"https://bbc.co.uk/news", false},
+		{"not a url %zz", false},
+	}
+	for _, tt := range tests {
+		if got := cfg.Blocked(tt.url); got != tt.want {
+			t.Errorf("Blocked(%q) = %v, want %v", tt.url, got, tt.want)
+		}
+	}
+}
+
+func TestBlockedWithNoBlockList(t *testing.T) {
+	cfg := &Config{}
+	if cfg.Blocked("https://aljazeera.com/") {
+		t.Error("Blocked() = true with an empty block list")
 	}
 }

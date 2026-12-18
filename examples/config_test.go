@@ -16,3 +16,17 @@ func TestSampleConfigIsValid(t *testing.T) {
 		t.Errorf("sample config has %d feeds, want at least 5", len(cfg.Feeds))
 	}
 }
+
+// TestSampleConfigBlocksAlJazeera keeps the sample config's block list in
+// place: no Al Jazeera feed, and Al Jazeera links from other feeds dropped.
+func TestSampleConfigBlocksAlJazeera(t *testing.T) {
+	cfg, err := config.Load("config.json")
+	if err != nil {
+		t.Fatalf("examples/config.json: %v", err)
+	}
+	for _, u := range []string{"https://www.aljazeera.com/news/", "https://www.aljazeera.net/news/"} {
+		if !cfg.Blocked(u) {
+			t.Errorf("sample config should block %s", u)
+		}
+	}
+}

@@ -4,9 +4,14 @@
 //
 //	{
 //	  "feeds": [
-//	    {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world"}
-//	  ]
+//	    {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world", "trust": "high"}
+//	  ],
+//	  "blocked_domains": ["example-untrusted.com"]
 //	}
+//
+// trust is optional and one of high, standard (the default) or low.
+// blocked_domains lists sites whose stories are never shown, including
+// subdomains; a feed hosted on a blocked domain is a config error.
 //
 // Unknown fields are rejected so that typos fail loudly instead of being
 // silently ignored.
@@ -26,13 +31,23 @@ import (
 // Config is the parsed config file.
 type Config struct {
 	Feeds []Feed `json:"feeds"`
+	// BlockedDomains are lowercase bare domains, such as "example.com".
+	BlockedDomains []string `json:"blocked_domains,omitempty"`
 }
+
+// Trust levels for a feed. Parse sets TrustStandard when none is given.
+const (
+	TrustHigh     = "high"
+	TrustStandard = "standard"
+	TrustLow      = "low"
+)
 
 // Feed is one feed to fetch. Category is optional; "" means none.
 type Feed struct {
 	Name     string `json:"name"`
 	URL      string `json:"url"`
 	Category string `json:"category,omitempty"`
+	Trust    string `json:"trust,omitempty"`
 }
 
 // DefaultPath returns the config path used when --config is not given:
@@ -79,6 +94,13 @@ func Parse(r io.Reader) (*Config, error) {
 		f.Name = strings.TrimSpace(f.Name)
 		f.URL = strings.TrimSpace(f.URL)
 		f.Category = strings.TrimSpace(f.Category)
+		f.Trust = strings.ToLower(strings.TrimSpace(f.Trust))
+		if f.Trust == "" {
+			f.Trust = TrustStandard
+		}
+	}
+	for i, d := range cfg.BlockedDomains {
+		cfg.BlockedDomains[i] = strings.ToLower(strings.TrimSpace(d))
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -93,6 +115,16 @@ func (c *Config) validate() error {
 	}
 
 	var errs []error
+	for i, d := range c.BlockedDomains {
+		if err := validateDomain(d); err != nil {
+			if d == "" {
+				errs = append(errs, fmt.Errorf("blocked domain %d: %w", i+1, err))
+			} else {
+				errs = append(errs, fmt.Errorf("blocked domain %d (%q): %w", i+1, d, err))
+			}
+		}
+	}
+
 	seen := make(map[string]bool, len(c.Feeds))
 	for i, f := range c.Feeds {
 		if f.Name == "" {
@@ -109,9 +141,53 @@ func (c *Config) validate() error {
 
 		if err := validateURL(f.URL); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", label, err))
+		} else if c.Blocked(f.URL) {
+			errs = append(errs, fmt.Errorf("%s: url host %s is blocked", label, hostOf(f.URL)))
+		}
+
+		switch f.Trust {
+		case TrustHigh, TrustStandard, TrustLow:
+		default:
+			errs = append(errs, fmt.Errorf("%s: trust must be one of high, standard, low", label))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Blocked reports whether rawURL's host is a blocked domain or a subdomain of
+// one. A URL that cannot be parsed is not blocked; callers validate URLs
+// separately.
+func (c *Config) Blocked(rawURL string) bool {
+	host := hostOf(rawURL)
+	if host == "" {
+		return false
+	}
+	for _, d := range c.BlockedDomains {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// hostOf returns rawURL's lowercase host without port or trailing dot, or ""
+// if rawURL cannot be parsed.
+func hostOf(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+}
+
+func validateDomain(d string) error {
+	if d == "" {
+		return errors.New("domain is required")
+	}
+	if strings.ContainsAny(d, ":/?#@ ") || strings.HasPrefix(d, ".") || strings.HasSuffix(d, ".") {
+		return errors.New("must be a bare domain such as example.com")
+	}
+	return nil
 }
 
 func validateURL(raw string) error {
