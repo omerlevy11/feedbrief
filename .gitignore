@@ -1,0 +1,18 @@
+# Binaries
+/feedbrief
+*.exe
+*.test
+*.out
+dist/
+
+# Coverage
+coverage.*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+
+# Local config
+*.local.yaml
+*.local.json
