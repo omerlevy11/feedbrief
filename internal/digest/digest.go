@@ -26,10 +26,14 @@ func Filter(stories []dedup.Story, now time.Time, window time.Duration) []dedup.
 	return out
 }
 
-// Sort orders stories newest first, with undated stories last. Stories that
+// Sort ranks stories confirmed by more independent outlets first. Within the
+// same count, newer stories come first and undated stories last. Stories that
 // tie keep their existing order.
 func Sort(stories []dedup.Story) {
 	slices.SortStableFunc(stories, func(a, b dedup.Story) int {
+		if a.ConfirmedBy != b.ConfirmedBy {
+			return b.ConfirmedBy - a.ConfirmedBy
+		}
 		switch {
 		case a.Published != nil && b.Published != nil:
 			return b.Published.Compare(*a.Published)

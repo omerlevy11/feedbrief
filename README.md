@@ -78,7 +78,7 @@ The same story as JSON Lines (`--json`):
 
 ## JSON output
 
-With `--json`, feedbrief prints one object per line, newest first. This format is a stable contract:
+With `--json`, feedbrief prints one object per line, in the same order as the text output. This format is a stable contract:
 
 ```json
 {"id":"string","title":"string","url":"string","source":"string","category":"string or null","published_at":"RFC 3339 string or null","summary":"string","also_reported_by":[{"source":"string","url":"string"}],"confirmed_by":0}
@@ -105,6 +105,8 @@ Known limitation: word-set similarity ignores meaning, so "Oil prices fall sharp
 ## Trust and corroboration
 
 Each story gets `confirmed_by`: the number of distinct sites (link hosts, ignoring a leading `www.`) that reported it through a feed whose `trust` is not `low`. Two feeds from the same outlet link to the same site, so they count once, and aggregators set to `low` never confirm a story. The text output prints "Confirmed by N independent sources" for two or more, otherwise "Unconfirmed: single source" or "Unconfirmed: no trusted source".
+
+Stories are ranked by `confirmed_by`, highest first, then newest first, with undated stories last within each count.
 
 This only counts reports that deduplication grouped together. Outlets often word the same story differently, so title matching misses many of them, and in practice most stories show as unconfirmed.
 

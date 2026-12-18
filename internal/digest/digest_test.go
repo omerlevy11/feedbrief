@@ -279,3 +279,20 @@ func TestWriteTextShowsConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestSortRanksConfirmedStoriesFirst(t *testing.T) {
+	stories := []dedup.Story{
+		{Title: "new single", Published: at("2026-12-18T08:00:00Z"), ConfirmedBy: 1},
+		{Title: "old triple", Published: at("2026-12-17T08:00:00Z"), ConfirmedBy: 3},
+		{Title: "undated double", ConfirmedBy: 2},
+		{Title: "new double", Published: at("2026-12-18T07:00:00Z"), ConfirmedBy: 2},
+		{Title: "untrusted", Published: at("2026-12-18T08:30:00Z")},
+	}
+
+	Sort(stories)
+
+	want := []string{"old triple", "new double", "undated double", "new single", "untrusted"}
+	if got := titles(stories); !reflect.DeepEqual(got, want) {
+		t.Errorf("Sort() = %v, want %v", got, want)
+	}
+}
