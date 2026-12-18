@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example News</title>
+    <link>https://news.example.com/</link>
+    <item>
+      <title>Parliament passes budget</title>
+      <link>https://news.example.com/2026/12/budget</link>
+      <description>&lt;p&gt;The vote was &lt;b&gt;close&lt;/b&gt;.&lt;/p&gt;</description>
+      <pubDate>Thu, 17 Dec 2026 10:30:00 +0000</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Storm hits <em>coast</em>]]></title>
+      <link>/2026/12/storm</link>
+      <content:encoded><![CDATA[<p>Winds reached 120 km/h.</p>]]></content:encoded>
+      <dc:date>2026-12-17T08:00:00Z</dc:date>
+    </item>
+    <item>
+      <title>Guid only</title>
+      <guid isPermaLink="true">https://news.example.com/guid-only</guid>
+      <pubDate>Wed, 16 Dec 2026 23:00:00 EST</pubDate>
+    </item>
+    <item>
+      <title>Opaque guid and no link is skipped</title>
+      <guid isPermaLink="false">tag:news.example.com,2026:123</guid>
+    </item>
+  </channel>
+</rss>
