@@ -15,10 +15,16 @@
 // story. Within a story, the earliest dated report leads; undated reports
 // come after dated ones, and ties go to input order. The others are listed in
 // AlsoReportedBy.
+//
+// ConfirmedBy counts the independent outlets behind a story: the distinct
+// link hosts (ignoring a leading "www.") among reports from trusted feeds.
+// Two feeds from the same outlet link to the same site, so they count once,
+// and reports from untrusted feeds, such as aggregators, do not count.
 package dedup
 
 import (
 	"cmp"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -40,7 +46,10 @@ const MinTitleWords = 3
 type Entry struct {
 	Source   string
 	Category string
-	Item     feed.Item
+	// Trusted is false for feeds whose reports should not confirm a story,
+	// such as aggregators of user-submitted links.
+	Trusted bool
+	Item    feed.Item
 }
 
 // Story is one deduplicated story.
@@ -53,6 +62,9 @@ type Story struct {
 	Published      *time.Time
 	Summary        string
 	AlsoReportedBy []Ref
+	// ConfirmedBy is the number of independent trusted outlets that reported
+	// the story; see the package comment.
+	ConfirmedBy int
 }
 
 // Ref is another report of the same story.
@@ -157,6 +169,8 @@ func buildStory(ms []member) Story {
 		Summary:   lead.entry.Item.Summary,
 	}
 
+	s.ConfirmedBy = confirmedBy(ms)
+
 	type key struct{ source, norm string }
 	seen := map[key]bool{{lead.entry.Source, lead.norm}: true}
 	for _, m := range ms[1:] {
@@ -168,6 +182,24 @@ func buildStory(ms []member) Story {
 		s.AlsoReportedBy = append(s.AlsoReportedBy, Ref{Source: m.entry.Source, URL: m.entry.Item.Link})
 	}
 	return s
+}
+
+func confirmedBy(ms []member) int {
+	outlets := make(map[string]bool)
+	for _, m := range ms {
+		if !m.entry.Trusted {
+			continue
+		}
+		u, err := url.Parse(m.entry.Item.Link)
+		if err != nil {
+			continue
+		}
+		host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+		if host != "" {
+			outlets[host] = true
+		}
+	}
+	return len(outlets)
 }
 
 func anySimilar(a, b []map[string]bool) bool {

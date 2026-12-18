@@ -76,6 +76,14 @@ func WriteText(w io.Writer, stories []dedup.Story, loc *time.Location) error {
 			}
 			fmt.Fprintf(&b, "  Also reported by: %s\n", strings.Join(sources, ", "))
 		}
+		switch {
+		case s.ConfirmedBy >= 2:
+			fmt.Fprintf(&b, "  Confirmed by %d independent sources\n", s.ConfirmedBy)
+		case s.ConfirmedBy == 1:
+			b.WriteString("  Unconfirmed: single source\n")
+		default:
+			b.WriteString("  Unconfirmed: no trusted source\n")
+		}
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
@@ -92,6 +100,7 @@ type jsonStory struct {
 	PublishedAt    *string   `json:"published_at"`
 	Summary        string    `json:"summary"`
 	AlsoReportedBy []jsonRef `json:"also_reported_by"`
+	ConfirmedBy    int       `json:"confirmed_by"`
 }
 
 type jsonRef struct {
@@ -113,6 +122,7 @@ func WriteJSON(w io.Writer, stories []dedup.Story) error {
 			Source:         s.Source,
 			Summary:        s.Summary,
 			AlsoReportedBy: make([]jsonRef, len(s.AlsoReportedBy)),
+			ConfirmedBy:    s.ConfirmedBy,
 		}
 		if s.Category != "" {
 			out.Category = &s.Category

@@ -49,37 +49,31 @@ Stories without a date are kept and listed last, since their age is unknown.
 
 ## Sample output
 
-A real run against five news feeds on 2026-12-18 at 14:16 UTC printed 103 stories. Excerpt:
+A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:50 UTC printed 82 stories. Excerpt:
 
 ```text
 Ukraine strikes Russian bridge to Crimea, Moscow-installed official says
-  BBC World · world · 2026-12-18 14:08 UTC
+  BBC World · world · 2026-12-18 14:44 UTC
   Train services were temporarily suspended following the strikes but the extent of the damage is unclear.
   https://www.bbc.co.uk/news/articles/cvglrr7804rro?at_medium=RSS&at_campaign=rss
-
-German states back commission to assess possible AfD ban
-  BBC World · world · 2026-12-18 14:01 UTC
-  Twelve of Germany's 16 states have backed the move to examine whether a ban on the AfD would be possible under the constitution.
-  https://www.bbc.co.uk/news/articles/cm7022219kl4o?at_medium=RSS&at_campaign=rss
-
-Using Apple's foundation models in Wolfram Language sessions
-  Hacker News · tech · 2026-12-18 13:52 UTC
-  Comments
-  https://community.wolfram.com/t/using-apples-foundation-models-in-wolfram-language-sessions/28659
+  Unconfirmed: single source
 
 ...
 
-Trump says he has 'nothing to hide' after Congress overrides Epstein files veto
-  BBC World · world · 2026-12-18 10:44 UTC
-  The rare rebuke of Trump came hours after he vetoed the bill, arguing it put victims' privacy at risk and opened officials to legal "attack".
-  https://www.bbc.co.uk/news/articles/cqj9mmre7v1mo?at_medium=RSS&at_campaign=rss
-  Also reported by: The Guardian World
+We have never seen this many cyber-attacks. This is why they're happening
+  BBC World · world · 2026-12-18 11:56 UTC
+  There has been an explosion in hacking in the last two months, hitting services and big brands alike.
+  https://www.bbc.co.uk/news/articles/cm879zv1v791o?at_medium=RSS&at_campaign=rss
+  Also reported by: BBC Technology
+  Unconfirmed: single source
 ```
+
+The last line of each story says how many independent trusted outlets reported it (see [Trust and corroboration](#trust-and-corroboration)). In this run, BBC World and BBC Technology carried the same article, so it counts as one outlet.
 
 The same story as JSON Lines (`--json`):
 
 ```json
-{"id":"6d86664f37c791274be94fff13b7b40b","title":"Trump says he has 'nothing to hide' after Congress overrides Epstein files veto","url":"https://www.bbc.co.uk/news/articles/cqj9mmre7v1mo?at_medium=RSS&at_campaign=rss","source":"BBC World","category":"world","published_at":"2026-12-18T10:44:25Z","summary":"The rare rebuke of Trump came hours after he vetoed the bill, arguing it put victims' privacy at risk and opened officials to legal \"attack\".","also_reported_by":[{"source":"The Guardian World","url":"https://www.theguardian.com/us-news/live/2026/dec/18/donald-trump-corey-booker-jeffrey-epstein-files-doj-congress-latest-news-updates"}]}
+{"id":"3b2c460c2767d28d0a3838a0e2cd8b29","title":"We have never seen this many cyber-attacks. This is why they're happening","url":"https://www.bbc.co.uk/news/articles/cm879zv1v791o?at_medium=RSS&at_campaign=rss","source":"BBC World","category":"world","published_at":"2026-12-18T11:56:13Z","summary":"There has been an explosion in hacking in the last two months, hitting services and big brands alike.","also_reported_by":[{"source":"BBC Technology","url":"https://www.bbc.co.uk/news/articles/cm879zv1v791o?at_medium=RSS&at_campaign=rss"}],"confirmed_by":1}
 ```
 
 ## JSON output
@@ -87,7 +81,7 @@ The same story as JSON Lines (`--json`):
 With `--json`, feedbrief prints one object per line, newest first. This format is a stable contract:
 
 ```json
-{"id":"string","title":"string","url":"string","source":"string","category":"string or null","published_at":"RFC 3339 string or null","summary":"string","also_reported_by":[{"source":"string","url":"string"}]}
+{"id":"string","title":"string","url":"string","source":"string","category":"string or null","published_at":"RFC 3339 string or null","summary":"string","also_reported_by":[{"source":"string","url":"string"}],"confirmed_by":0}
 ```
 
 - `id` is the first 32 hex characters of the SHA-256 of the story's normalized URL, so it is the same across runs.
@@ -95,6 +89,7 @@ With `--json`, feedbrief prints one object per line, newest first. This format i
 - `published_at` is in UTC, or `null` when the feed gives no usable date.
 - `summary` is plain text, at most 280 characters. It may be empty.
 - `also_reported_by` lists the other feeds that carried the story. It is always an array.
+- `confirmed_by` is the number of independent trusted outlets that reported the story, an integer of 0 or more. Added after v0.1; consumers that ignore unknown fields are unaffected.
 
 ## How deduplication works
 
@@ -106,6 +101,12 @@ Two passes, kept deliberately simple:
 Within a story, the earliest dated report leads and supplies the title, link and summary. The others are listed under "Also reported by".
 
 Known limitation: word-set similarity ignores meaning, so "Oil prices fall sharply today" and "Oil prices rise sharply today" are treated as one story.
+
+## Trust and corroboration
+
+Each story gets `confirmed_by`: the number of distinct sites (link hosts, ignoring a leading `www.`) that reported it through a feed whose `trust` is not `low`. Two feeds from the same outlet link to the same site, so they count once, and aggregators set to `low` never confirm a story. The text output prints "Confirmed by N independent sources" for two or more, otherwise "Unconfirmed: single source" or "Unconfirmed: no trusted source".
+
+This only counts reports that deduplication grouped together. Outlets often word the same story differently, so title matching misses many of them, and in practice most stories show as unconfirmed.
 
 ## Security
 

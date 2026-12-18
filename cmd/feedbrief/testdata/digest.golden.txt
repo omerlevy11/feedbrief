@@ -3,12 +3,15 @@ Magnitude 7.1 earthquake strikes southern Japan
   Buildings shook across Kyushu.
   https://world.example/japan-quake?utm_source=rss
   Also reported by: Wire
+  Confirmed by 2 independent sources
 
 Parliament passes the annual budget
   World Desk · world · 2026-12-17 20:00 UTC
   https://world.example/budget
   Also reported by: Wire
+  Unconfirmed: single source
 
 Markets steady ahead of holidays
   Wire · date unknown
   https://wire.example/markets
+  Unconfirmed: single source
