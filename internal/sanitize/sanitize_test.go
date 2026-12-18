@@ -14,6 +14,7 @@ func TestText(t *testing.T) {
 	}{
 		{"plain text unchanged", "Hello world", "Hello world"},
 		{"strips tags", "<p>Hello <b>world</b></p>", "Hello world"},
+		{"inline tags do not add spaces", "The vote was <b>close</b>. <a href=\"x\">Read</a><em>more</em>", "The vote was close. Readmore"},
 		{"tags separate words", "one<br>two</p><p>three", "one two three"},
 		{"drops script content", "a<script>alert('x')</script>b", "a b"},
 		{"drops style content", "a<style type=\"text/css\">p{}</style>b", "a b"},

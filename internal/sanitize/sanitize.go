@@ -43,9 +43,10 @@ func Truncate(s string, max int) string {
 }
 
 // stripTags removes HTML tags and comments, and drops the contents of script
-// and style elements. A '<' that does not start markup is kept. Each removed tag becomes a space so that words on either
-// side of a tag such as <br> stay separate. An unterminated tag is dropped
-// along with everything after it.
+// and style elements. A '<' that does not start markup is kept. Each removed
+// tag, other than inline elements such as <b>, becomes a space so that words
+// on either side of a tag such as <br> or </p> stay separate. An unterminated
+// tag is dropped along with everything after it.
 func stripTags(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -56,10 +57,10 @@ func stripTags(s string) string {
 			return b.String()
 		}
 		b.WriteString(s[:i])
-		b.WriteByte(' ')
 		s = s[i:]
 
 		if strings.HasPrefix(s, "<!--") {
+			b.WriteByte(' ')
 			end := strings.Index(s, "-->")
 			if end < 0 {
 				return b.String()
@@ -72,10 +73,13 @@ func stripTags(s string) string {
 		if end < 0 {
 			return b.String()
 		}
-		tag := s[:end+1]
+		name, closing := tagName(s[:end+1])
 		s = s[end+1:]
+		if !inlineElements[name] {
+			b.WriteByte(' ')
+		}
 
-		if name := tagName(tag); name == "script" || name == "style" {
+		if !closing && (name == "script" || name == "style") {
 			closing := "</" + name
 			j := strings.Index(strings.ToLower(s), closing)
 			if j < 0 {
@@ -107,10 +111,14 @@ func nextTagStart(s string) int {
 	return -1
 }
 
-// tagName returns the lowercase element name of an opening tag such as
-// <script type="x">, or "" for closing tags and other markup.
-func tagName(tag string) string {
-	name := strings.TrimPrefix(tag, "<")
+// tagName returns the lowercase element name of a tag such as
+// <script type="x"> or </b>, and whether it is a closing tag. It returns ""
+// for other markup such as <!DOCTYPE> or <?xml?>.
+func tagName(tag string) (name string, closing bool) {
+	name = strings.TrimPrefix(tag, "<")
+	if rest, ok := strings.CutPrefix(name, "/"); ok {
+		name, closing = rest, true
+	}
 	end := strings.IndexFunc(name, func(r rune) bool {
 		isASCIIAlnum := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
 		return !isASCIIAlnum
@@ -118,7 +126,15 @@ func tagName(tag string) string {
 	if end >= 0 {
 		name = name[:end]
 	}
-	return strings.ToLower(name)
+	return strings.ToLower(name), closing
+}
+
+// inlineElements are HTML elements that sit inside a run of text, so removing
+// them must not add a space: "<b>close</b>." stays "close.".
+var inlineElements = map[string]bool{
+	"a": true, "abbr": true, "b": true, "cite": true, "code": true, "em": true,
+	"font": true, "i": true, "mark": true, "q": true, "s": true, "small": true,
+	"span": true, "strong": true, "sub": true, "sup": true, "time": true, "u": true,
 }
 
 // stripEscapes removes ANSI escape sequences (CSI, OSC and two-byte forms),
