@@ -273,3 +273,25 @@ func TestRunDropsExcludedPathSegments(t *testing.T) {
 		t.Errorf("stdout should drop the opinion piece; got:\n%s", stdout)
 	}
 }
+
+func TestRunLowTrustFeedsDoNotConfirm(t *testing.T) {
+	srv := fixtureServer(t)
+	path := filepath.Join(t.TempDir(), "config.json")
+	content := fmt.Sprintf(`{"feeds": [
+		{"name": "World Desk", "url": %q},
+		{"name": "Wire", "url": %q, "trust": "low"}
+	]}`, srv.URL+"/world.xml", srv.URL+"/wire.xml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := runCLI(t, "--config", path, "--json")
+
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	first := strings.SplitN(stdout, "\n", 2)[0]
+	if !strings.Contains(first, "japan-quake") || !strings.Contains(first, `"confirmed_by":1`) {
+		t.Errorf("quake story reported by one trusted and one low-trust feed should have confirmed_by 1; got:\n%s", first)
+	}
+}

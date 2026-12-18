@@ -2,13 +2,16 @@ Storm hits coast
   BBC World · world · 2026-12-18 07:00 UTC
   Winds reached 120 km/h.
   https://news.example/storm
+  Unconfirmed: single source
 
 Parliament passes budget
   BBC World · world · 2026-12-17 10:30 UTC
   The vote was close.
   https://news.example/budget
   Also reported by: Reuters, Guardian
+  Confirmed by 3 independent sources
 
 Undated post
   Blog · date unknown
   https://blog.example/post
+  Unconfirmed: no trusted source

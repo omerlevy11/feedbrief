@@ -229,3 +229,65 @@ func TestTitleSimilarity(t *testing.T) {
 		}
 	}
 }
+
+func trusted(source, title, link string) Entry {
+	e := entry(source, title, link, nil)
+	e.Trusted = true
+	return e
+}
+
+func TestGroupConfirmedBy(t *testing.T) {
+	const title = "Magnitude 7.1 earthquake strikes southern Japan"
+	tests := []struct {
+		name    string
+		entries []Entry
+		want    int
+	}{
+		{
+			name:    "one trusted source",
+			entries: []Entry{trusted("World Desk", title, "https://world.example/quake")},
+			want:    1,
+		},
+		{
+			name:    "only untrusted sources",
+			entries: []Entry{entry("Aggregator", title, "https://world.example/quake", nil)},
+			want:    0,
+		},
+		{
+			name: "two trusted outlets",
+			entries: []Entry{
+				trusted("World Desk", title, "https://world.example/quake"),
+				trusted("Wire", title, "https://wire.example/asia/quake"),
+			},
+			want: 2,
+		},
+		{
+			name: "two feeds of one outlet count once",
+			entries: []Entry{
+				trusted("World Desk", title, "https://www.world.example/quake"),
+				trusted("World Desk Asia", title, "https://world.example/asia/quake-update"),
+				trusted("Wire", title, "https://wire.example/asia/quake"),
+			},
+			want: 2,
+		},
+		{
+			name: "untrusted reports do not count",
+			entries: []Entry{
+				trusted("World Desk", title, "https://world.example/quake"),
+				entry("Aggregator", title, "https://blog.example/quake", nil),
+			},
+			want: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stories := Group(tt.entries)
+			if len(stories) != 1 {
+				t.Fatalf("got %d stories, want 1", len(stories))
+			}
+			if got := stories[0].ConfirmedBy; got != tt.want {
+				t.Errorf("ConfirmedBy = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

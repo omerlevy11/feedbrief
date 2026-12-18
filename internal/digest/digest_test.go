@@ -41,6 +41,7 @@ func sample() []dedup.Story {
 				{Source: "Reuters", URL: "https://reuters.example/budget"},
 				{Source: "Guardian", URL: "https://guardian.example/budget"},
 			},
+			ConfirmedBy: 3,
 		},
 		{
 			ID:      "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
@@ -50,13 +51,14 @@ func sample() []dedup.Story {
 			Summary: "",
 		},
 		{
-			ID:        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-			Title:     "Storm hits coast",
-			URL:       "https://news.example/storm",
-			Source:    "BBC World",
-			Category:  "world",
-			Published: at("2026-12-18T07:00:00Z"),
-			Summary:   "Winds reached 120 km/h.",
+			ID:          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			Title:       "Storm hits coast",
+			URL:         "https://news.example/storm",
+			Source:      "BBC World",
+			Category:    "world",
+			Published:   at("2026-12-18T07:00:00Z"),
+			Summary:     "Winds reached 120 km/h.",
+			ConfirmedBy: 1,
 		},
 	}
 }
@@ -195,7 +197,7 @@ func TestJSONContract(t *testing.T) {
 		t.Fatalf("got %d lines, want one object per story (3)", len(lines))
 	}
 
-	wantKeys := []string{"also_reported_by", "category", "id", "published_at", "source", "summary", "title", "url"}
+	wantKeys := []string{"also_reported_by", "category", "confirmed_by", "id", "published_at", "source", "summary", "title", "url"}
 	for i, line := range lines {
 		var obj map[string]any
 		if err := json.Unmarshal([]byte(line), &obj); err != nil {
@@ -226,6 +228,9 @@ func TestJSONContract(t *testing.T) {
 				t.Errorf("line %d published_at %q is not RFC 3339", i, s)
 			}
 		}
+		if n, ok := obj["confirmed_by"].(float64); !ok || n < 0 || n != float64(int(n)) {
+			t.Errorf("line %d confirmed_by = %#v, want a non-negative integer", i, obj["confirmed_by"])
+		}
 		refs, ok := obj["also_reported_by"].([]any)
 		if !ok {
 			t.Fatalf("line %d also_reported_by = %#v, want an array (never null)", i, obj["also_reported_by"])
@@ -250,5 +255,27 @@ func TestJSONContract(t *testing.T) {
 	}
 	if undated["category"] != nil || undated["published_at"] != nil {
 		t.Errorf("undated story category/published_at = %#v/%#v, want null/null", undated["category"], undated["published_at"])
+	}
+}
+
+func TestWriteTextShowsConfirmation(t *testing.T) {
+	tests := []struct {
+		confirmedBy int
+		want        string
+	}{
+		{3, "  Confirmed by 3 independent sources\n"},
+		{2, "  Confirmed by 2 independent sources\n"},
+		{1, "  Unconfirmed: single source\n"},
+		{0, "  Unconfirmed: no trusted source\n"},
+	}
+	for _, tt := range tests {
+		var buf bytes.Buffer
+		s := dedup.Story{Title: "t", URL: "https://news.example/t", Source: "s", ConfirmedBy: tt.confirmedBy}
+		if err := WriteText(&buf, []dedup.Story{s}, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buf.String(), tt.want) {
+			t.Errorf("ConfirmedBy %d: output %q should contain %q", tt.confirmedBy, buf.String(), tt.want)
+		}
 	}
 }
