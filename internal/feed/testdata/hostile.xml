@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<rss version="2.0"><channel>
+  <item>
+    <title>Click &#x202E;here&#x202C; &lt;script&gt;alert(1)&lt;/script&gt;</title>
+    <link>https://x.example/evil</link>
+    <description>&lt;script&gt;steal()&lt;/script&gt;Hidden&amp;#27;[2J text</description>
+  </item>
+</channel></rss>

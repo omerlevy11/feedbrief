@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<rss version="2.0"><channel>
+  <item><title>No date</title><link>https://x.example/a</link></item>
+  <item><title>Garbage date</title><link>https://x.example/b</link><pubDate>sometime last week</pubDate></item>
+</channel></rss>
