@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/omerlevy11/feedbrief/internal/config"
-	"github.com/omerlevy11/feedbrief/internal/dedup"
 	"github.com/omerlevy11/feedbrief/internal/digest"
 	"github.com/omerlevy11/feedbrief/internal/fetch"
+	"github.com/omerlevy11/feedbrief/internal/pipeline"
 )
 
 // Exit codes. Per-feed failures are reported on stderr and do not change the
@@ -73,40 +73,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, e env) in
 		return exitUsage
 	}
 
-	urls := make([]string, len(cfg.Feeds))
-	for i, f := range cfg.Feeds {
-		urls[i] = f.URL
+	res := pipeline.Run(ctx, cfg, e.now(), opts.since, fetch.Options{Workers: opts.workers, Timeout: opts.timeout})
+	for _, fe := range res.Failed {
+		warnf(stderr, "%s: %v\n", programName, fe)
 	}
-	results := fetch.Fetch(ctx, urls, fetch.Options{Workers: opts.workers, Timeout: opts.timeout})
-
-	var entries []dedup.Entry
-	failed := 0
-	for i, r := range results {
-		f := cfg.Feeds[i]
-		if r.Err != nil {
-			failed++
-			warnf(stderr, "%s: feed %q: %v\n", programName, f.Name, r.Err)
-			continue
-		}
-		for _, item := range r.Items {
-			if cfg.Blocked(item.Link) || cfg.Excluded(item.Link) {
-				continue
-			}
-			entries = append(entries, dedup.Entry{
-				Source:   f.Name,
-				Category: f.Category,
-				Trusted:  f.Trust != config.TrustLow,
-				Item:     item,
-			})
-		}
-	}
-	if failed == len(results) {
+	if res.AllFailed() {
 		warnf(stderr, "%s: all feeds failed\n", programName)
 		return exitAllFailed
 	}
-
-	stories := digest.Filter(dedup.Group(entries), e.now(), opts.since)
-	digest.Sort(stories)
+	stories := res.Stories
 
 	if opts.json {
 		err = digest.WriteJSON(stdout, stories)
