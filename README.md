@@ -13,7 +13,7 @@ go install github.com/omerlevy11/feedbrief/cmd/feedbrief@latest
 
 ## Usage
 
-Create a config file listing your feeds. Each feed has a `name`, an http(s) `url`, an optional `category` and an optional `trust` level (`high`, `standard` or `low`; default `standard`). `blocked_domains` lists sites you never want to see: stories linking to them or their subdomains are dropped, even when they arrive through another feed.
+Create a config file listing your feeds. Each feed has a `name`, an http(s) `url`, an optional `category` and an optional `trust` level (`high`, `standard` or `low`; default `standard`). `blocked_domains` lists sites you never want to see: stories linking to them or their subdomains are dropped, even when they arrive through another feed. `exclude_path_segments` drops stories whose URL path contains one of these whole segments (case-insensitive), which keeps out opinion sections such as the Guardian's `/commentisfree/`.
 
 ```json
 {
@@ -21,7 +21,8 @@ Create a config file listing your feeds. Each feed has a `name`, an http(s) `url
     {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world", "trust": "high"},
     {"name": "Hacker News", "url": "https://news.ycombinator.com/rss", "category": "tech", "trust": "low"}
   ],
-  "blocked_domains": ["example-untrusted.com"]
+  "blocked_domains": ["example-untrusted.com"],
+  "exclude_path_segments": ["opinion", "commentisfree"]
 }
 ```
 

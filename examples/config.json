@@ -6,5 +6,6 @@
     {"name": "BBC Technology", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "category": "tech", "trust": "high"},
     {"name": "Hacker News", "url": "https://news.ycombinator.com/rss", "category": "tech", "trust": "low"}
   ],
-  "blocked_domains": ["aljazeera.com", "aljazeera.net"]
+  "blocked_domains": ["aljazeera.com", "aljazeera.net"],
+  "exclude_path_segments": ["commentisfree", "opinion", "opinions", "editorial", "editorials"]
 }

@@ -88,7 +88,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, e env) in
 			continue
 		}
 		for _, item := range r.Items {
-			if cfg.Blocked(item.Link) {
+			if cfg.Blocked(item.Link) || cfg.Excluded(item.Link) {
 				continue
 			}
 			entries = append(entries, dedup.Entry{Source: f.Name, Category: f.Category, Item: item})

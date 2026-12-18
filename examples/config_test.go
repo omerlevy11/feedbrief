@@ -30,3 +30,15 @@ func TestSampleConfigBlocksAlJazeera(t *testing.T) {
 		}
 	}
 }
+
+// TestSampleConfigExcludesOpinion keeps opinion sections out of the sample
+// config's digest.
+func TestSampleConfigExcludesOpinion(t *testing.T) {
+	cfg, err := config.Load("config.json")
+	if err != nil {
+		t.Fatalf("examples/config.json: %v", err)
+	}
+	if !cfg.Excluded("https://www.theguardian.com/commentisfree/2026/dec/18/a-column") {
+		t.Error("sample config should exclude Guardian opinion pieces")
+	}
+}

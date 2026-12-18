@@ -71,6 +71,8 @@ func TestParseInvalid(t *testing.T) {
 		{"blocked domain with scheme", `{"feeds": [{"name":"a","url":"https://a.com"}], "blocked_domains": ["https://b.com"]}`, `blocked domain 1 ("https://b.com"): must be a bare domain such as example.com`},
 		{"blocked domain with path", `{"feeds": [{"name":"a","url":"https://a.com"}], "blocked_domains": ["b.com/news"]}`, `blocked domain 1 ("b.com/news"): must be a bare domain such as example.com`},
 		{"feed on blocked domain", `{"feeds": [{"name":"AJ","url":"https://www.aljazeera.com/xml/rss/all.xml"}], "blocked_domains": ["aljazeera.com"]}`, `feed 1 ("AJ"): url host www.aljazeera.com is blocked`},
+		{"blank excluded segment", `{"feeds": [{"name":"a","url":"https://a.com"}], "exclude_path_segments": [" "]}`, `excluded path segment 1: segment is required`},
+		{"excluded segment with slash", `{"feeds": [{"name":"a","url":"https://a.com"}], "exclude_path_segments": ["/opinion/"]}`, `excluded path segment 1 ("/opinion/"): must be one path segment without slashes, such as opinion`},
 		{"duplicate name", `{"feeds": [{"name":"BBC","url":"https://a.com"},{"name":"bbc","url":"https://b.com"}]}`, `feed 2 ("bbc"): duplicate name`},
 	}
 	for _, tt := range tests {
@@ -201,5 +203,43 @@ func TestBlockedWithNoBlockList(t *testing.T) {
 	cfg := &Config{}
 	if cfg.Blocked("https://aljazeera.com/") {
 		t.Error("Blocked() = true with an empty block list")
+	}
+}
+
+func TestParseExcludePathSegments(t *testing.T) {
+	in := `{"feeds": [{"name":"a","url":"https://a.com/rss"}], "exclude_path_segments": [" Opinion ", "commentisfree"]}`
+
+	got, err := Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	want := []string{"opinion", "commentisfree"}
+	if !reflect.DeepEqual(got.ExcludePathSegments, want) {
+		t.Errorf("ExcludePathSegments = %q, want %q", got.ExcludePathSegments, want)
+	}
+}
+
+func TestExcluded(t *testing.T) {
+	cfg := &Config{ExcludePathSegments: []string{"opinion", "commentisfree"}}
+
+	tests := []struct {
+		url  string
+		want bool
+	}{
+		{"https://www.theguardian.com/commentisfree/2026/dec/18/some-column", true},
+		{"https://example.com/news/opinion/why-x", true},
+		{"https://example.com/news/Opinion/why-x", true},
+		{"https://example.com/opinion", true},
+		{"https://example.com/news/opinion-polls-tighten", false},
+		{"https://example.com/news/world/story?section=opinion", false},
+		{"https://opinion.example.com/story", false},
+		{"https://example.com/news/world/story", false},
+		{"not a url %zz", false},
+	}
+	for _, tt := range tests {
+		if got := cfg.Excluded(tt.url); got != tt.want {
+			t.Errorf("Excluded(%q) = %v, want %v", tt.url, got, tt.want)
+		}
 	}
 }

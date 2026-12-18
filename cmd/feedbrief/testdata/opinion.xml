@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Paper</title>
+  <item>
+    <title>Floods close mountain roads</title>
+    <link>https://paper.example/world/2026/dec/18/floods</link>
+    <pubDate>Fri, 18 Dec 2026 08:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Why the flood response failed, a column</title>
+    <link>https://paper.example/commentisfree/2026/dec/18/flood-response</link>
+    <pubDate>Fri, 18 Dec 2026 08:10:00 GMT</pubDate>
+  </item>
+</channel></rss>
