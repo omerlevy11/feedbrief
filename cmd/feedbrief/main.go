@@ -30,8 +30,9 @@ const (
 	defaultWindow = 24 * time.Hour
 	usageHelp     = `
 Reads the feeds listed in the config file, groups duplicate stories, and
-prints the stories from the time window, newest first. Feeds that fail are
-reported on stderr; the run fails only if every feed fails.
+prints the stories from the time window: those confirmed by the most
+independent outlets first, then newest first. Feeds that fail are reported
+on stderr; the run fails only if every feed fails.
 `
 )
 
