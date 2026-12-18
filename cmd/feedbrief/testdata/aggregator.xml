@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Aggregator</title>
+  <item>
+    <title>Port strike enters second week</title>
+    <link>https://news.example/port-strike</link>
+    <pubDate>Fri, 18 Dec 2026 08:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Story from a blocked outlet</title>
+    <link>https://www.blocked.example/story</link>
+    <pubDate>Fri, 18 Dec 2026 08:10:00 GMT</pubDate>
+  </item>
+</channel></rss>

@@ -13,14 +13,15 @@ go install github.com/omerlevy11/feedbrief/cmd/feedbrief@latest
 
 ## Usage
 
-Create a config file listing your feeds. Each feed has a `name`, an http(s) `url` and an optional `category`:
+Create a config file listing your feeds. Each feed has a `name`, an http(s) `url`, an optional `category` and an optional `trust` level (`high`, `standard` or `low`; default `standard`). `blocked_domains` lists sites you never want to see: stories linking to them or their subdomains are dropped, even when they arrive through another feed.
 
 ```json
 {
   "feeds": [
-    {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world"},
-    {"name": "Hacker News", "url": "https://news.ycombinator.com/rss", "category": "tech"}
-  ]
+    {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world", "trust": "high"},
+    {"name": "Hacker News", "url": "https://news.ycombinator.com/rss", "category": "tech", "trust": "low"}
+  ],
+  "blocked_domains": ["example-untrusted.com"]
 }
 ```
 
@@ -47,7 +48,7 @@ Stories without a date are kept and listed last, since their age is unknown.
 
 ## Sample output
 
-A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:16 UTC printed 103 stories. Excerpt:
+A real run against five news feeds on 2026-12-18 at 14:16 UTC printed 103 stories. Excerpt:
 
 ```text
 Ukraine strikes Russian bridge to Crimea, Moscow-installed official says
