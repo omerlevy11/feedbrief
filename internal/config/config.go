@@ -6,12 +6,16 @@
 //	  "feeds": [
 //	    {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world", "trust": "high"}
 //	  ],
-//	  "blocked_domains": ["example-untrusted.com"]
+//	  "blocked_domains": ["example-untrusted.com"],
+//	  "exclude_path_segments": ["opinion"]
 //	}
 //
 // trust is optional and one of high, standard (the default) or low.
 // blocked_domains lists sites whose stories are never shown, including
 // subdomains; a feed hosted on a blocked domain is a config error.
+// exclude_path_segments drops stories whose URL path has one of these
+// segments, compared case-insensitively, to keep out sections such as
+// opinion columns.
 //
 // Unknown fields are rejected so that typos fail loudly instead of being
 // silently ignored.
@@ -33,6 +37,8 @@ type Config struct {
 	Feeds []Feed `json:"feeds"`
 	// BlockedDomains are lowercase bare domains, such as "example.com".
 	BlockedDomains []string `json:"blocked_domains,omitempty"`
+	// ExcludePathSegments are lowercase URL path segments, such as "opinion".
+	ExcludePathSegments []string `json:"exclude_path_segments,omitempty"`
 }
 
 // Trust levels for a feed. Parse sets TrustStandard when none is given.
@@ -102,6 +108,9 @@ func Parse(r io.Reader) (*Config, error) {
 	for i, d := range cfg.BlockedDomains {
 		cfg.BlockedDomains[i] = strings.ToLower(strings.TrimSpace(d))
 	}
+	for i, seg := range cfg.ExcludePathSegments {
+		cfg.ExcludePathSegments[i] = strings.ToLower(strings.TrimSpace(seg))
+	}
 
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -122,6 +131,14 @@ func (c *Config) validate() error {
 			} else {
 				errs = append(errs, fmt.Errorf("blocked domain %d (%q): %w", i+1, d, err))
 			}
+		}
+	}
+	for i, seg := range c.ExcludePathSegments {
+		switch {
+		case seg == "":
+			errs = append(errs, fmt.Errorf("excluded path segment %d: segment is required", i+1))
+		case strings.ContainsAny(seg, "/?# "):
+			errs = append(errs, fmt.Errorf("excluded path segment %d (%q): must be one path segment without slashes, such as opinion", i+1, seg))
 		}
 	}
 
@@ -165,6 +182,27 @@ func (c *Config) Blocked(rawURL string) bool {
 	for _, d := range c.BlockedDomains {
 		if host == d || strings.HasSuffix(host, "."+d) {
 			return true
+		}
+	}
+	return false
+}
+
+// Excluded reports whether rawURL's path has one of the excluded segments.
+// Only whole segments match, so "opinion" excludes /news/opinion/x but not
+// /news/opinion-polls. A URL that cannot be parsed is not excluded.
+func (c *Config) Excluded(rawURL string) bool {
+	if len(c.ExcludePathSegments) == 0 {
+		return false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	for _, seg := range strings.Split(strings.ToLower(u.Path), "/") {
+		for _, ex := range c.ExcludePathSegments {
+			if seg == ex {
+				return true
+			}
 		}
 	}
 	return false

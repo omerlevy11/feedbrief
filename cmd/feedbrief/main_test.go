@@ -252,3 +252,24 @@ func TestRunDropsStoriesFromBlockedDomains(t *testing.T) {
 		t.Errorf("stdout should drop the story from a blocked domain; got:\n%s", stdout)
 	}
 }
+
+func TestRunDropsExcludedPathSegments(t *testing.T) {
+	srv := fixtureServer(t)
+	path := filepath.Join(t.TempDir(), "config.json")
+	content := fmt.Sprintf(`{"feeds": [{"name": "Paper", "url": %q}], "exclude_path_segments": ["commentisfree"]}`, srv.URL+"/opinion.xml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := runCLI(t, "--config", path)
+
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "Floods close") {
+		t.Errorf("stdout should keep the news story; got:\n%s", stdout)
+	}
+	if strings.Contains(stdout, "a column") {
+		t.Errorf("stdout should drop the opinion piece; got:\n%s", stdout)
+	}
+}
