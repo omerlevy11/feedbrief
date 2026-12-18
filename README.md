@@ -1,7 +1,7 @@
 # feedbrief
 
 feedbrief reads RSS and Atom feeds, groups duplicate stories, and prints a short daily digest.
-It is a small Go CLI with no third-party dependencies, readable terminal output, and a stable JSON Lines format for other tools.
+It is a small Go program with readable terminal output and a stable JSON Lines format for other tools. The digest itself uses only the Go standard library; the one dependency is the official Anthropic Go SDK, used only for story summaries (`internal/summarize`).
 
 ## Install
 
