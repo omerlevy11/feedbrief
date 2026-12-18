@@ -1,0 +1,132 @@
+// Package digest filters, orders and renders deduplicated stories.
+package digest
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/omerlevy11/feedbrief/internal/dedup"
+)
+
+// Filter returns the stories published at or after now minus window. Stories
+// without a date are kept, because the feed gave no way to tell their age.
+// Stories dated in the future are kept too, since that is usually clock skew.
+func Filter(stories []dedup.Story, now time.Time, window time.Duration) []dedup.Story {
+	cutoff := now.Add(-window)
+	var out []dedup.Story
+	for _, s := range stories {
+		if s.Published == nil || !s.Published.Before(cutoff) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Sort orders stories newest first, with undated stories last. Stories that
+// tie keep their existing order.
+func Sort(stories []dedup.Story) {
+	slices.SortStableFunc(stories, func(a, b dedup.Story) int {
+		switch {
+		case a.Published != nil && b.Published != nil:
+			return b.Published.Compare(*a.Published)
+		case a.Published != nil:
+			return -1
+		case b.Published != nil:
+			return 1
+		default:
+			return 0
+		}
+	})
+}
+
+// WriteText writes a human-readable digest. Times are shown in loc.
+func WriteText(w io.Writer, stories []dedup.Story, loc *time.Location) error {
+	if len(stories) == 0 {
+		_, err := fmt.Fprintln(w, "No stories.")
+		return err
+	}
+	var b strings.Builder
+	for i, s := range stories {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		meta := []string{s.Source}
+		if s.Category != "" {
+			meta = append(meta, s.Category)
+		}
+		if s.Published != nil {
+			meta = append(meta, s.Published.In(loc).Format("2006-01-02 15:04 MST"))
+		} else {
+			meta = append(meta, "date unknown")
+		}
+
+		fmt.Fprintf(&b, "%s\n  %s\n", s.Title, strings.Join(meta, " \u00b7 "))
+		if s.Summary != "" {
+			fmt.Fprintf(&b, "  %s\n", s.Summary)
+		}
+		fmt.Fprintf(&b, "  %s\n", s.URL)
+		if len(s.AlsoReportedBy) > 0 {
+			sources := make([]string, len(s.AlsoReportedBy))
+			for j, r := range s.AlsoReportedBy {
+				sources[j] = r.Source
+			}
+			fmt.Fprintf(&b, "  Also reported by: %s\n", strings.Join(sources, ", "))
+		}
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// jsonStory is the JSON Lines output contract. Changing it breaks consumers:
+// see TestJSONContract.
+type jsonStory struct {
+	ID             string    `json:"id"`
+	Title          string    `json:"title"`
+	URL            string    `json:"url"`
+	Source         string    `json:"source"`
+	Category       *string   `json:"category"`
+	PublishedAt    *string   `json:"published_at"`
+	Summary        string    `json:"summary"`
+	AlsoReportedBy []jsonRef `json:"also_reported_by"`
+}
+
+type jsonRef struct {
+	Source string `json:"source"`
+	URL    string `json:"url"`
+}
+
+// WriteJSON writes one JSON object per story per line, following the output
+// contract in the README. category and published_at are null when unknown,
+// and also_reported_by is always an array.
+func WriteJSON(w io.Writer, stories []dedup.Story) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false) // the output is not embedded in HTML
+	for _, s := range stories {
+		out := jsonStory{
+			ID:             s.ID,
+			Title:          s.Title,
+			URL:            s.URL,
+			Source:         s.Source,
+			Summary:        s.Summary,
+			AlsoReportedBy: make([]jsonRef, len(s.AlsoReportedBy)),
+		}
+		if s.Category != "" {
+			out.Category = &s.Category
+		}
+		if s.Published != nil {
+			ts := s.Published.UTC().Format(time.RFC3339)
+			out.PublishedAt = &ts
+		}
+		for i, r := range s.AlsoReportedBy {
+			out.AlsoReportedBy[i] = jsonRef(r)
+		}
+		if err := enc.Encode(out); err != nil {
+			return fmt.Errorf("write json: %w", err)
+		}
+	}
+	return nil
+}
