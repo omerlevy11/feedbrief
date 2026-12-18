@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>World Desk</title>
+  <item>
+    <title>Magnitude 7.1 earthquake strikes southern Japan</title>
+    <link>https://world.example/japan-quake?utm_source=rss</link>
+    <description>&lt;p&gt;Buildings shook across Kyushu.&lt;/p&gt;</description>
+    <pubDate>Fri, 18 Dec 2026 06:00:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>Parliament passes the annual budget</title>
+    <link>https://world.example/budget</link>
+    <pubDate>Thu, 17 Dec 2026 20:00:00 +0000</pubDate>
+  </item>
+  <item>
+    <title>Last week's summit ends without a deal</title>
+    <link>https://world.example/summit</link>
+    <pubDate>Fri, 11 Dec 2026 12:00:00 +0000</pubDate>
+  </item>
+</channel></rss>
