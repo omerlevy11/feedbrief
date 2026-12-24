@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { ActivityIndicator, Image, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, type Client, type Digest, type Story } from './api';
 import { errorMessage } from './messages';
+import { colors, fonts, topicLook } from './theme';
+import { timeAgo } from './timeAgo';
 import { topicLabel } from './topicName';
 
 type Props = {
@@ -71,8 +74,8 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
   if (!digest && loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={styles.muted}>Getting the news. A sleeping server takes about a minute to wake.</Text>
+        <ActivityIndicator color={colors.accent} size="large" />
+        <Text style={styles.centerText}>Getting the news. A sleeping server takes about a minute to wake.</Text>
       </View>
     );
   }
@@ -81,12 +84,13 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
     const badToken = error instanceof ApiError && error.kind === 'unauthorized';
     return (
       <View style={styles.center}>
-        <Text style={styles.error}>{errorMessage(error)}</Text>
-        <Pressable accessibilityRole="button" onPress={load}>
-          <Text style={styles.link}>Try again</Text>
+        <Ionicons name="cloud-offline-outline" size={40} color={colors.muted} />
+        <Text style={styles.errorText}>{errorMessage(error)}</Text>
+        <Pressable accessibilityRole="button" onPress={load} style={styles.primary}>
+          <Text style={styles.primaryText}>Try again</Text>
         </Pressable>
         {badToken ? (
-          <Pressable accessibilityRole="button" onPress={onDisconnect}>
+          <Pressable accessibilityRole="button" onPress={onDisconnect} hitSlop={8}>
             <Text style={styles.link}>Disconnect</Text>
           </Pressable>
         ) : null}
@@ -94,55 +98,182 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
     );
   }
 
+  // The top story leads on its own; its topic keeps its place in the order.
+  const lead = digest.stories[0];
+  const sections = groupByTopic(digest.stories)
+    .map((sec) => ({ ...sec, data: sec.data.filter((s) => s !== lead) }))
+    .filter((sec) => sec.data.length > 0);
+  const updated = new Date(digest.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
   return (
     <SectionList
-      sections={groupByTopic(digest.stories)}
+      style={styles.list}
+      contentContainerStyle={styles.content}
+      sections={sections}
       keyExtractor={(s) => s.id}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.accent} colors={[colors.accent]} />}
       ListHeaderComponent={
-        <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <Text style={styles.title}>Today</Text>
-            <Pressable accessibilityRole="button" onPress={onOpenTopics} hitSlop={12}>
-              <Text style={styles.link}>Topics</Text>
+        <View>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
+              <Text style={styles.title}>Today</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Topics" onPress={onOpenTopics} hitSlop={8} style={styles.topicsButton}>
+              <Ionicons name="options-outline" size={18} color={colors.text} />
+              <Text style={styles.topicsText}>Topics</Text>
             </Pressable>
           </View>
-          <Text style={styles.muted}>Updated {new Date(digest.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-          {error ? <Text style={styles.error}>{errorMessage(error)}</Text> : null}
+          <View style={styles.status}>
+            <Ionicons name="time-outline" size={14} color={colors.muted} />
+            <Text style={styles.statusText}>Updated {updated}</Text>
+          </View>
+          {error ? <Text style={styles.banner}>{errorMessage(error)}</Text> : null}
           {digest.failedFeeds.length ? (
-            <Text style={styles.muted}>Couldn&apos;t fetch: {digest.failedFeeds.join(', ')}</Text>
+            <View style={styles.status}>
+              <Ionicons name="alert-circle-outline" size={14} color={colors.muted} />
+              <Text style={styles.statusText}>Couldn&apos;t fetch: {digest.failedFeeds.join(', ')}</Text>
+            </View>
           ) : null}
+          {lead ? <LeadStory story={lead} onPress={() => onOpenStory(lead)} /> : null}
         </View>
       }
-      renderSectionHeader={({ section }) => (
-        <Text accessibilityRole="header" style={styles.section}>
-          {section.title}
-        </Text>
+      renderSectionHeader={({ section }) => {
+        const look = topicLook(section.data[0]?.category ?? null);
+        return (
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIcon, { backgroundColor: look.color + '26' }]}>
+              <Ionicons name={look.icon} size={16} color={look.color} />
+            </View>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              {section.title}
+            </Text>
+          </View>
+        );
+      }}
+      renderItem={({ item, index, section }) => (
+        <StoryRow story={item} last={index === section.data.length - 1} onPress={() => onOpenStory(item)} />
       )}
-      renderItem={({ item }) => (
-        <Pressable onPress={() => onOpenStory(item)} style={styles.item}>
-          <Text style={styles.headline}>{item.title}</Text>
-          <Text style={styles.muted}>{item.source}</Text>
-          {item.confirmedBy > 1 ? <Text style={styles.confirmed}>Confirmed by {item.confirmedBy} outlets</Text> : null}
-        </Pressable>
-      )}
-      ListEmptyComponent={<Text style={[styles.muted, styles.empty]}>No stories right now.</Text>}
+      ListEmptyComponent={lead ? undefined : <Text style={styles.empty}>No stories right now. Pull down to check again.</Text>}
       stickySectionHeadersEnabled={false}
     />
   );
 }
 
+function Meta({ story }: { story: Story }) {
+  const ago = timeAgo(story.publishedAt);
+  return (
+    <View style={styles.meta}>
+      <Text style={styles.source}>{story.source}</Text>
+      {ago ? <Text style={styles.ago}>{ago}</Text> : null}
+    </View>
+  );
+}
+
+export function Confirmed({ count }: { count: number }) {
+  if (count < 2) return null;
+  return (
+    <View style={styles.confirmed}>
+      <Ionicons name="checkmark-circle" size={14} color={colors.confirmed} />
+      <Text style={styles.confirmedText}>Confirmed by {count} outlets</Text>
+    </View>
+  );
+}
+
+function LeadStory({ story, onPress }: { story: Story; onPress: () => void }) {
+  const look = topicLook(story.category);
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.lead, pressed && styles.pressed]}>
+      {story.imageUrl ? (
+        <Image testID="lead-picture" source={{ uri: story.imageUrl }} style={styles.leadImage} resizeMode="cover" />
+      ) : (
+        <View style={[styles.leadImage, styles.leadPlaceholder, { backgroundColor: look.color + '1F' }]}>
+          <Ionicons name={look.icon} size={56} color={look.color} />
+        </View>
+      )}
+      <View style={styles.leadBody}>
+        {story.category ? (
+          <View style={styles.chip}>
+            <Ionicons name={look.icon} size={12} color={look.color} />
+            <Text style={[styles.chipText, { color: look.color }]}>{topicLabel(story.category)}</Text>
+          </View>
+        ) : null}
+        <Text style={styles.leadTitle}>{story.title}</Text>
+        {story.summary ? (
+          <Text style={styles.leadSummary} numberOfLines={3}>
+            {story.summary}
+          </Text>
+        ) : null}
+        <Meta story={story} />
+        <Confirmed count={story.confirmedBy} />
+      </View>
+    </Pressable>
+  );
+}
+
+function StoryRow({ story, last, onPress }: { story: Story; last: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, !last && styles.rowDivider, pressed && styles.pressed]}>
+      <View style={styles.rowText}>
+        <Text style={styles.headline}>{story.title}</Text>
+        <Meta story={story} />
+        <Confirmed count={story.confirmedBy} />
+      </View>
+      {story.imageUrl ? (
+        <Image testID={`picture-${story.id}`} source={{ uri: story.imageUrl }} style={styles.thumb} resizeMode="cover" />
+      ) : null}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  header: { padding: 16, paddingTop: 56, gap: 4 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 28, fontWeight: '700' },
-  section: { fontSize: 18, fontWeight: '600', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
-  item: { paddingHorizontal: 16, paddingVertical: 10, gap: 2 },
-  headline: { fontSize: 16, fontWeight: '500' },
-  muted: { color: '#666' },
-  confirmed: { color: '#1b5e20', fontSize: 13 },
-  error: { color: '#b00020', textAlign: 'center' },
-  link: { color: '#0a58ca', fontSize: 16 },
-  empty: { padding: 16 },
+  list: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingBottom: 40 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: colors.bg },
+  centerText: { color: colors.muted, fontFamily: fonts.body, fontSize: 15, textAlign: 'center', lineHeight: 22 },
+  errorText: { color: colors.text, fontFamily: fonts.body, fontSize: 16, textAlign: 'center', lineHeight: 23 },
+  primary: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 28 },
+  primaryText: { color: colors.onAccent, fontFamily: fonts.bold, fontSize: 16 },
+  link: { color: colors.accent, fontFamily: fonts.medium, fontSize: 16 },
+  header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 60 },
+  headerText: { gap: 2 },
+  date: { color: colors.muted, fontFamily: fonts.medium, fontSize: 14 },
+  title: { color: colors.text, fontFamily: fonts.headlineBold, fontSize: 40, lineHeight: 46 },
+  topicsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.raised,
+    borderRadius: 20,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    marginBottom: 6,
+  },
+  topicsText: { color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingTop: 6 },
+  statusText: { color: colors.muted, fontFamily: fonts.body, fontSize: 13, flexShrink: 1 },
+  banner: { color: colors.error, fontFamily: fonts.body, fontSize: 14, paddingHorizontal: 20, paddingTop: 8 },
+  lead: { marginHorizontal: 16, marginTop: 20, borderRadius: 18, backgroundColor: colors.surface, overflow: 'hidden' },
+  leadImage: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.raised },
+  leadPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  leadBody: { padding: 18, gap: 10 },
+  leadTitle: { color: colors.text, fontFamily: fonts.headlineBold, fontSize: 26, lineHeight: 32 },
+  leadSummary: { color: colors.muted, fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chipText: { fontFamily: fonts.bold, fontSize: 13 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingTop: 28, paddingBottom: 6 },
+  sectionIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { color: colors.text, fontFamily: fonts.bold, fontSize: 19 },
+  row: { flexDirection: 'row', gap: 14, marginHorizontal: 20, paddingVertical: 14, alignItems: 'flex-start' },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  rowText: { flex: 1, gap: 6 },
+  headline: { color: colors.text, fontFamily: fonts.headline, fontSize: 18, lineHeight: 24 },
+  thumb: { width: 88, height: 88, borderRadius: 12, backgroundColor: colors.raised },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  source: { color: colors.text, opacity: 0.8, fontFamily: fonts.medium, fontSize: 13 },
+  ago: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
+  confirmed: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  confirmedText: { color: colors.confirmed, fontFamily: fonts.medium, fontSize: 13 },
+  pressed: { opacity: 0.7 },
+  empty: { color: colors.muted, fontFamily: fonts.body, fontSize: 15, padding: 20 },
 });
