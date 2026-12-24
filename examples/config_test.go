@@ -42,3 +42,21 @@ func TestSampleConfigExcludesOpinion(t *testing.T) {
 		t.Error("sample config should exclude Guardian opinion pieces")
 	}
 }
+
+// TestSampleConfigCoversTopics keeps the topics Omer reads in the sample
+// config, which is also the one the Docker image deploys with.
+func TestSampleConfigCoversTopics(t *testing.T) {
+	cfg, err := config.Load("config.json")
+	if err != nil {
+		t.Fatalf("examples/config.json: %v", err)
+	}
+	have := map[string]bool{}
+	for _, f := range cfg.Feeds {
+		have[f.Category] = true
+	}
+	for _, topic := range []string{"world", "tech", "business", "science", "health", "sport", "entertainment"} {
+		if !have[topic] {
+			t.Errorf("sample config has no %q feed", topic)
+		}
+	}
+}
