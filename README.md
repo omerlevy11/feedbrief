@@ -88,6 +88,17 @@ What the free plan means for feedbrief:
 - The service sleeps after 15 minutes without requests and takes about a minute to wake. While it sleeps, the feeds aren't refreshed, so the first request after a sleep waits for the wake-up and a fresh fetch.
 - Everything is kept in memory, so a sleep, restart or deploy clears the digest, the cached briefs and details, and the daily call count. Each wake makes one matching call and rewrites one brief per topic; with the example config that is 3 Haiku calls, a fraction of a cent (an estimate, not measured), and details opened again are paid again. `--max-summaries` limits calls per run, not per day across restarts, so set a monthly spend limit in the Anthropic Console as the real ceiling.
 
+## App
+
+`app/` holds the Expo (React Native, TypeScript) app for Android, iPhone and the web, which reads the server's API. It is a starting skeleton for now.
+
+```sh
+cd app
+npm ci
+npm test && npm run typecheck && npm run lint
+npx expo start   # open in Expo Go on a phone
+```
+
 ## Sample output
 
 A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:50 UTC printed 82 stories. Excerpt:
