@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/omerlevy11/feedbrief/internal/dedup"
+	"github.com/omerlevy11/feedbrief/internal/sanitize"
 )
 
 // Filter returns the stories published at or after now minus window. Stories
@@ -47,6 +48,11 @@ func Sort(stories []dedup.Story) {
 	})
 }
 
+// TextSummaryMaxRunes is the longest summary WriteText shows, in
+// characters, so the terminal digest stays a quick read. JSON output keeps
+// the full snippet.
+const TextSummaryMaxRunes = 280
+
 // WriteText writes a human-readable digest. Times are shown in loc.
 func WriteText(w io.Writer, stories []dedup.Story, loc *time.Location) error {
 	if len(stories) == 0 {
@@ -70,7 +76,7 @@ func WriteText(w io.Writer, stories []dedup.Story, loc *time.Location) error {
 
 		fmt.Fprintf(&b, "%s\n  %s\n", s.Title, strings.Join(meta, " \u00b7 "))
 		if s.Summary != "" {
-			fmt.Fprintf(&b, "  %s\n", s.Summary)
+			fmt.Fprintf(&b, "  %s\n", sanitize.Truncate(s.Summary, TextSummaryMaxRunes))
 		}
 		fmt.Fprintf(&b, "  %s\n", s.URL)
 		if len(s.AlsoReportedBy) > 0 {

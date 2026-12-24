@@ -142,7 +142,7 @@ With `--json`, feedbrief prints one object per line, in the same order as the te
 - `id` is the first 32 hex characters of the SHA-256 of the story's normalized URL, so it is the same across runs.
 - `source` and `category` come from your config. `category` is `null` when the feed has none.
 - `published_at` is in UTC, or `null` when the feed gives no usable date.
-- `summary` is plain text, at most 280 characters. It may be empty.
+- `summary` is plain text, the feed's whole snippet up to 1,200 characters. It may be empty. The text output shortens it to 280.
 - `also_reported_by` lists the other feeds that carried the story. It is always an array.
 - `confirmed_by` is the number of independent trusted outlets that reported the story, an integer of 0 or more. Added after v0.1; consumers that ignore unknown fields are unaffected.
 
