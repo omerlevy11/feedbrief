@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
-import { clearSettings, loadSettings, parseServerUrl, saveSettings } from './settings';
+import { clearSettings, loadSettings, loadTopics, parseServerUrl, saveSettings, saveTopics } from './settings';
 
 jest.mock('expo-secure-store', () => {
   const store = new Map<string, string>();
@@ -43,4 +43,10 @@ test('settings round-trip through the secure store and can be cleared', async ()
 
   await clearSettings();
   expect(await loadSettings()).toBeNull();
+});
+
+test('chosen topics round-trip and default to all', async () => {
+  expect(await loadTopics()).toEqual([]);
+  await saveTopics(['world', 'tech']);
+  expect(await loadTopics()).toEqual(['world', 'tech']);
 });
