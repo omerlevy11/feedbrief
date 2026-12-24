@@ -74,6 +74,7 @@ The brief and detail endpoints are written by Claude Haiku (`claude-haiku-5-5`) 
 
 - Topic briefs are written after each refresh when they are missing or a day old, so opening the app doesn't wait on Claude. Stories that leave the digest are dropped from a brief's `story_ids`. If a new brief can't be written, the previous one is served; a topic with no brief at all gets an `error` field instead.
 - A story's detail is written on first request and kept until any of its reports change.
+- After each refresh, one Claude call groups stories that report the same event under different headlines, using each story's lead title and snippet. Merged stories list every report and count each trusted outlet toward `confirmed_by`. A group is ignored if it spans topics or names one source twice. If the call fails or the daily limit is reached, the digest is served unmatched. With about 75 stories, the prompt is roughly 22,000 characters.
 - At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, detail answers 429. If Claude fails or declines, detail answers 502 and nothing is cached. Each call has a 45-second limit.
 
 ### Deploy on Render
@@ -85,7 +86,7 @@ The image uses `examples/config.json` as its feed list. To change the feeds, edi
 What the free plan means for feedbrief:
 
 - The service sleeps after 15 minutes without requests and takes about a minute to wake. While it sleeps, the feeds aren't refreshed, so the first request after a sleep waits for the wake-up and a fresh fetch.
-- Everything is kept in memory, so a sleep, restart or deploy clears the digest, the cached briefs and details, and the daily call count. Each wake rewrites one brief per topic; with the example config that is 2 Haiku calls, a fraction of a cent (an estimate, not measured), and details opened again are paid again. `--max-summaries` limits calls per run, not per day across restarts, so set a monthly spend limit in the Anthropic Console as the real ceiling.
+- Everything is kept in memory, so a sleep, restart or deploy clears the digest, the cached briefs and details, and the daily call count. Each wake makes one matching call and rewrites one brief per topic; with the example config that is 3 Haiku calls, a fraction of a cent (an estimate, not measured), and details opened again are paid again. `--max-summaries` limits calls per run, not per day across restarts, so set a monthly spend limit in the Anthropic Console as the real ceiling.
 
 ## Sample output
 
@@ -148,7 +149,7 @@ Each story gets `confirmed_by`: the number of distinct sites (link hosts, ignori
 
 Stories are ranked by `confirmed_by`, highest first, then newest first, with undated stories last within each count.
 
-This only counts reports that deduplication grouped together. Outlets often word the same story differently, so title matching misses many of them, and in practice most stories show as unconfirmed.
+This only counts reports that deduplication grouped together. Outlets often word the same story differently, so title matching misses many of them, and in the CLI most stories show as unconfirmed. `feedbrief serve` with an API key also asks Claude, after each refresh, which stories report the same event, merges them, recounts `confirmed_by` and ranks again (see [Summaries](#summaries)).
 
 ## Security
 

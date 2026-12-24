@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/omerlevy11/feedbrief/internal/dedup"
+	"github.com/omerlevy11/feedbrief/internal/digest"
+	"github.com/omerlevy11/feedbrief/internal/feed"
 	"github.com/omerlevy11/feedbrief/internal/summarize"
 )
 
@@ -23,6 +26,9 @@ type countingSummarizer struct {
 	err       error
 	failTopic string
 	during    func(ctx context.Context) // runs inside each call
+	match     int
+	groups    [][]int
+	matchIn   []summarize.Report
 	topics    []string
 	inputs    [][][]summarize.Report
 }
@@ -58,6 +64,17 @@ func (c *countingSummarizer) Brief(ctx context.Context, topic string, stories []
 		return "", err
 	}
 	return summarize.Fake{}.Brief(ctx, topic, stories)
+}
+
+func (c *countingSummarizer) Match(ctx context.Context, stories []summarize.Report) ([][]int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.match++
+	c.matchIn = stories
+	if c.err != nil {
+		return nil, c.err
+	}
+	return c.groups, nil
 }
 
 // fakeClock is a settable clock for tests.
@@ -494,4 +511,119 @@ func TestWarmWritesBriefsAhead(t *testing.T) {
 		t.Errorf("GET /v1/brief after Warm made %d more calls, want 0", sum.brief-2)
 	}
 	s.Warm(context.Background(), &Store{}) // before the first refresh: nothing to do
+}
+
+// matchStories has two reports of the Kerch strike under different
+// headlines, from two trusted outlets, with an unrelated story between them.
+func matchStories() []dedup.Story {
+	e := func(source, title, link, published string) dedup.Entry {
+		return dedup.Entry{Source: source, Category: "world", Trusted: true,
+			Item: feed.Item{Title: title, Link: link, Published: at(published)}}
+	}
+	stories := dedup.Group([]dedup.Entry{
+		e("Guardian", "Kerch bridge hit by Ukrainian strike", "https://guardian.example/kerch", "2026-12-17T10:00:00Z"),
+		e("NPR", "Markets close higher", "https://npr.example/markets", "2026-12-17T11:00:00Z"),
+		e("BBC", "Ukraine strikes Russian bridge to Crimea", "https://bbc.example/kerch", "2026-12-17T09:00:00Z"),
+	})
+	digest.Sort(stories)
+	return stories
+}
+
+func TestMatchMergesAndReranks(t *testing.T) {
+	stories := matchStories() // NPR (newest), Guardian, BBC; all confirmed by 1
+	sum := &countingSummarizer{groups: [][]int{{1, 2}}}
+	s, _ := newTestSummaries(sum, 10)
+
+	got := s.Match(context.Background(), stories)
+
+	if len(got) != 2 {
+		t.Fatalf("got %d stories, want 2: %+v", len(got), got)
+	}
+	if got[0].Source != "BBC" || got[0].ConfirmedBy != 2 || len(got[0].AlsoReportedBy) != 1 {
+		t.Errorf("first story = %s, confirmed by %d; want the merged Kerch story (BBC leads, 2 outlets) ranked first", got[0].Source, got[0].ConfirmedBy)
+	}
+	if len(sum.matchIn) != 3 || sum.matchIn[0].Title != "Markets close higher" {
+		t.Errorf("summarizer saw %+v, want one report per story in digest order", sum.matchIn)
+	}
+}
+
+func TestMatchCountsTowardLimit(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 1)
+	s.Match(context.Background(), matchStories())
+	if rec := get(t, Handler(summaryStore(), token, s), "/v1/stories/quake/detail", "Bearer "+token); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("detail after a match with a limit of 1: status %d, want 429", rec.Code)
+	}
+}
+
+func TestMatchKeepsStoriesOnFailure(t *testing.T) {
+	for name, setup := range map[string]func() (*Summaries, *countingSummarizer){
+		"error": func() (*Summaries, *countingSummarizer) {
+			sum := &countingSummarizer{err: errors.New("boom")}
+			s, _ := newTestSummaries(sum, 10)
+			return s, sum
+		},
+		"over limit": func() (*Summaries, *countingSummarizer) {
+			sum := &countingSummarizer{groups: [][]int{{1, 2}}}
+			s, _ := newTestSummaries(sum, 1)
+			s.Match(context.Background(), matchStories()) // uses the one call
+			return s, sum
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := setup()
+			logged := &strings.Builder{}
+			s.Logf = func(f string, a ...any) { fmt.Fprintf(logged, f, a...) }
+			in := matchStories()
+			got := s.Match(context.Background(), in)
+			if len(got) != len(in) {
+				t.Errorf("got %d stories, want the %d unmatched ones", len(got), len(in))
+			}
+			if !strings.Contains(logged.String(), "match") {
+				t.Errorf("the failure should be logged; log = %q", logged.String())
+			}
+		})
+	}
+}
+
+func TestMatchIgnoresGroupsWithARepeatedSource(t *testing.T) {
+	// One outlet doesn't report the same event as two stories, so a group
+	// like that is a mistake or an injected "group everything".
+	e := func(source, title, link string) dedup.Entry {
+		return dedup.Entry{Source: source, Category: "world", Trusted: true, Item: feed.Item{Title: title, Link: link}}
+	}
+	stories := dedup.Group([]dedup.Entry{
+		e("BBC", "Storm floods coast", "https://bbc.example/storm"),
+		e("BBC", "Budget passes vote", "https://bbc.example/budget"),
+		e("NPR", "Coastal towns flooded", "https://npr.example/storm"),
+	})
+	sum := &countingSummarizer{groups: [][]int{{0, 1, 2}}}
+	s, _ := newTestSummaries(sum, 10)
+	if got := s.Match(context.Background(), stories); len(got) != 3 {
+		t.Errorf("got %d stories, want 3 (the group names BBC twice)", len(got))
+	}
+}
+
+func TestMatchIgnoresGroupsAcrossTopics(t *testing.T) {
+	e := func(source, category, title, link string) dedup.Entry {
+		return dedup.Entry{Source: source, Category: category, Trusted: true, Item: feed.Item{Title: title, Link: link}}
+	}
+	stories := dedup.Group([]dedup.Entry{
+		e("BBC", "world", "Chip export ban announced", "https://bbc.example/chips"),
+		e("Verge", "tech", "New limits on chip exports", "https://verge.example/chips"),
+	})
+	sum := &countingSummarizer{groups: [][]int{{0, 1}}}
+	s, _ := newTestSummaries(sum, 10)
+	if got := s.Match(context.Background(), stories); len(got) != 2 {
+		t.Errorf("got %d stories, want 2: merging would take the story out of one topic", len(got))
+	}
+}
+
+func TestMatchOneStoryMakesNoCall(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 10)
+	s.Match(context.Background(), matchStories()[:1])
+	if sum.match != 0 {
+		t.Errorf("summarizer called %d times for one story, want 0", sum.match)
+	}
 }
