@@ -21,7 +21,8 @@
     {"name": "The Guardian Culture", "url": "https://www.theguardian.com/uk/culture/rss", "category": "entertainment", "trust": "high"},
     {"name": "NPR Culture", "url": "https://feeds.npr.org/1008/rss.xml", "category": "entertainment", "trust": "high"},
     {"name": "The Record", "url": "https://therecord.media/feed", "category": "cybersecurity", "trust": "standard"},
-    {"name": "The Guardian Travel", "url": "https://www.theguardian.com/uk/travel/rss", "category": "travel", "trust": "high"}
+    {"name": "The Guardian Travel", "url": "https://www.theguardian.com/uk/travel/rss", "category": "travel", "trust": "high"},
+    {"name": "The Jerusalem Post", "url": "https://www.jpost.com/rss/rssfeedsisraelnews.aspx", "category": "israel", "trust": "standard"}
   ],
   "blocked_domains": ["aljazeera.com", "aljazeera.net"],
   "exclude_path_segments": ["commentisfree", "opinion", "opinions", "editorial", "editorials"]
