@@ -55,7 +55,7 @@ export function ConnectScreen({ check, onConnected }: Props) {
           <Ionicons name="newspaper" size={30} color={colors.onAccent} />
         </View>
         <Text style={styles.wordmark}>feedbrief</Text>
-        <Text style={styles.tagline}>Your daily news, checked across outlets.</Text>
+        <Text style={styles.tagline}>Today&apos;s headlines from outlets you trust.</Text>
       </View>
       <Text style={styles.title}>Connect to your server</Text>
       <View style={styles.field}>
