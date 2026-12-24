@@ -93,9 +93,9 @@ func WriteText(w io.Writer, stories []dedup.Story, loc *time.Location) error {
 	return err
 }
 
-// jsonStory is the JSON Lines output contract. Changing it breaks consumers:
-// see TestJSONContract.
-type jsonStory struct {
+// JSONStory is the JSON output contract, shared by the CLI's JSON Lines and
+// the server's API. Changing it breaks consumers: see TestJSONContract.
+type JSONStory struct {
 	ID             string    `json:"id"`
 	Title          string    `json:"title"`
 	URL            string    `json:"url"`
@@ -103,11 +103,12 @@ type jsonStory struct {
 	Category       *string   `json:"category"`
 	PublishedAt    *string   `json:"published_at"`
 	Summary        string    `json:"summary"`
-	AlsoReportedBy []jsonRef `json:"also_reported_by"`
+	AlsoReportedBy []JSONRef `json:"also_reported_by"`
 	ConfirmedBy    int       `json:"confirmed_by"`
 }
 
-type jsonRef struct {
+// JSONRef is another report of the same story in JSONStory.
+type JSONRef struct {
 	Source string `json:"source"`
 	URL    string `json:"url"`
 }
@@ -119,28 +120,34 @@ func WriteJSON(w io.Writer, stories []dedup.Story) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false) // the output is not embedded in HTML
 	for _, s := range stories {
-		out := jsonStory{
-			ID:             s.ID,
-			Title:          s.Title,
-			URL:            s.URL,
-			Source:         s.Source,
-			Summary:        s.Summary,
-			AlsoReportedBy: make([]jsonRef, len(s.AlsoReportedBy)),
-			ConfirmedBy:    s.ConfirmedBy,
-		}
-		if s.Category != "" {
-			out.Category = &s.Category
-		}
-		if s.Published != nil {
-			ts := s.Published.UTC().Format(time.RFC3339)
-			out.PublishedAt = &ts
-		}
-		for i, r := range s.AlsoReportedBy {
-			out.AlsoReportedBy[i] = jsonRef(r)
-		}
-		if err := enc.Encode(out); err != nil {
+		if err := enc.Encode(ToJSON(s)); err != nil {
 			return fmt.Errorf("write json: %w", err)
 		}
 	}
 	return nil
+}
+
+// ToJSON converts a story to the JSON output contract: category and
+// published_at are null when unknown, and also_reported_by is never null.
+func ToJSON(s dedup.Story) JSONStory {
+	out := JSONStory{
+		ID:             s.ID,
+		Title:          s.Title,
+		URL:            s.URL,
+		Source:         s.Source,
+		Summary:        s.Summary,
+		AlsoReportedBy: make([]JSONRef, len(s.AlsoReportedBy)),
+		ConfirmedBy:    s.ConfirmedBy,
+	}
+	if s.Category != "" {
+		out.Category = &s.Category
+	}
+	if s.Published != nil {
+		ts := s.Published.UTC().Format(time.RFC3339)
+		out.PublishedAt = &ts
+	}
+	for i, r := range s.AlsoReportedBy {
+		out.AlsoReportedBy[i] = JSONRef(r)
+	}
+	return out
 }

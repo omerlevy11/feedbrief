@@ -33,6 +33,8 @@ Reads the feeds listed in the config file, groups duplicate stories, and
 prints the stories from the time window: those confirmed by the most
 independent outlets first, then newest first. Feeds that fail are reported
 on stderr; the run fails only if every feed fails.
+
+Run "feedbrief serve -h" for the HTTP API server.
 `
 )
 
@@ -40,11 +42,12 @@ on stderr; the run fails only if every feed fails.
 type env struct {
 	now      func() time.Time
 	location *time.Location
+	getenv   func(string) string
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, env{now: time.Now, location: time.Local})
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, env{now: time.Now, location: time.Local, getenv: os.Getenv})
 	stop()
 	os.Exit(code)
 }
@@ -59,6 +62,9 @@ type options struct {
 
 // run executes the CLI and returns the process exit code.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, e env) int {
+	if len(args) > 0 && args[0] == "serve" {
+		return serve(ctx, args[1:], stderr, e)
+	}
 	opts, err := parseFlags(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
