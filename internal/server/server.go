@@ -8,6 +8,12 @@
 //	GET /v1/digest?topics=a,b      the ranked stories, optionally only these categories
 //	GET /v1/stories/{id}           one story
 //	GET /v1/topics                 categories with story counts
+//	GET /v1/brief?topics=a,b       a short brief per topic, kept for a day
+//	GET /v1/stories/{id}/detail    a longer summary of one story, from all its reports
+//
+// The two summary endpoints answer 503 when the server has no Summaries,
+// 429 when the day's summarizer calls are used up, and 502 when the
+// summarizer fails.
 //
 // Stories use the same JSON fields as the CLI's --json output.
 package server
@@ -74,11 +80,15 @@ func Refresh(ctx context.Context, st *Store, run func(context.Context) pipeline.
 }
 
 // RefreshLoop refreshes immediately, then every interval, until ctx ends.
-func RefreshLoop(ctx context.Context, st *Store, run func(context.Context) pipeline.Result, interval time.Duration, now func() time.Time, logf func(string, ...any)) {
+// after, if not nil, runs after each refresh.
+func RefreshLoop(ctx context.Context, st *Store, run func(context.Context) pipeline.Result, interval time.Duration, now func() time.Time, logf func(string, ...any), after func(context.Context)) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		Refresh(ctx, st, run, now, logf)
+		if after != nil {
+			after(ctx)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -87,9 +97,12 @@ func RefreshLoop(ctx context.Context, st *Store, run func(context.Context) pipel
 	}
 }
 
-// Handler returns the API handler. token must not be empty.
-func Handler(st *Store, token string) http.Handler {
+// Handler returns the API handler. token must not be empty. sum may be nil,
+// which turns the summary endpoints off.
+func Handler(st *Store, token string, sum *Summaries) http.Handler {
 	api := http.NewServeMux()
+	api.HandleFunc("GET /v1/brief", handleBrief(st, sum))
+	api.HandleFunc("GET /v1/stories/{id}/detail", handleDetail(st, sum))
 	api.HandleFunc("GET /v1/digest", func(w http.ResponseWriter, r *http.Request) {
 		snap, ok := ready(w, st)
 		if !ok {

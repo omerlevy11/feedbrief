@@ -147,7 +147,7 @@ func ToJSON(s dedup.Story) JSONStory {
 		out.PublishedAt = &ts
 	}
 	for i, r := range s.AlsoReportedBy {
-		out.AlsoReportedBy[i] = JSONRef(r)
+		out.AlsoReportedBy[i] = JSONRef{Source: r.Source, URL: r.URL}
 	}
 	return out
 }

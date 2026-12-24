@@ -50,9 +50,24 @@ func TestGroupByNormalizedURL(t *testing.T) {
 	if s.Source != "Reuters" {
 		t.Errorf("lead source = %q, want the earliest report (Reuters)", s.Source)
 	}
-	want := []Ref{{Source: "BBC", URL: "https://news.example/budget?utm_source=rss"}}
+	want := []Ref{{Source: "BBC", Title: "Budget passes", URL: "https://news.example/budget?utm_source=rss"}}
 	if !reflect.DeepEqual(s.AlsoReportedBy, want) {
 		t.Errorf("AlsoReportedBy = %+v, want %+v", s.AlsoReportedBy, want)
+	}
+}
+
+func TestRefKeepsReportText(t *testing.T) {
+	lead := entry("Reuters", "Lawmakers approve spending plan", "https://news.example/budget", at("2026-12-17T09:00:00Z"))
+	other := entry("BBC", "Budget passes", "https://news.example/budget?utm_source=rss", at("2026-12-17T10:00:00Z"))
+	other.Item.Summary = "The vote was 52 to 48."
+
+	stories := Group([]Entry{lead, other})
+	if len(stories) != 1 || len(stories[0].AlsoReportedBy) != 1 {
+		t.Fatalf("got %+v, want one story with one other report", stories)
+	}
+	ref := stories[0].AlsoReportedBy[0]
+	if ref.Title != "Budget passes" || ref.Summary != "The vote was 52 to 48." {
+		t.Errorf("ref = %+v, want the BBC report's title and summary", ref)
 	}
 }
 
