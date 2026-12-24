@@ -26,9 +26,10 @@ var ErrDailyLimit = errors.New("daily summary limit reached")
 // Summaries makes and caches the daily briefs and story details.
 //
 // A story's detail is written on first request and kept until any of the
-// story's reports change. A topic's brief is kept for briefTTL, or until one
-// of its stories leaves the digest; Warm writes briefs ahead of requests. If
-// a new brief can't be written, the previous one is served.
+// story's reports change. A topic's brief is kept for briefTTL; stories that
+// leave the digest meanwhile are dropped from its story IDs. Warm writes
+// briefs ahead of requests. If a new brief can't be written, the previous
+// one is served.
 //
 // Only calls that reach the summarizer count toward the daily limit, which
 // resets at midnight UTC. Calls are made one at a time, so concurrent
@@ -146,14 +147,14 @@ func (s *Summaries) detail(ctx context.Context, story dedup.Story, stories []ded
 }
 
 // brief returns the cached or new brief for topic, from its top stories in
-// ranked order. live holds the IDs of every story in the digest. If a new
-// brief can't be written, the previous one is returned when there is one.
-func (s *Summaries) brief(ctx context.Context, topic string, top []dedup.Story, live map[string]bool) (briefEntry, error) {
+// ranked order. If a new brief can't be written, the previous one is
+// returned when there is one.
+func (s *Summaries) brief(ctx context.Context, topic string, top []dedup.Story) (briefEntry, error) {
 	key := strings.ToLower(topic)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old, ok := s.briefs[key]
-	if ok && s.now().Sub(old.at) < s.briefTTL && allLive(old.ids, live) {
+	if ok && s.now().Sub(old.at) < s.briefTTL {
 		return old, nil
 	}
 	e, err := s.writeBrief(ctx, topic, top)
@@ -188,13 +189,15 @@ func (s *Summaries) writeBrief(ctx context.Context, topic string, top []dedup.St
 	return briefEntry{text: text, ids: ids, at: s.now().UTC()}, nil
 }
 
-func allLive(ids []string, live map[string]bool) bool {
+// liveOnly returns the ids still in live, in order.
+func liveOnly(ids []string, live map[string]bool) []string {
+	out := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if !live[id] {
-			return false
+		if live[id] {
+			out = append(out, id)
 		}
 	}
-	return true
+	return out
 }
 
 // Warm writes any missing or expired topic briefs for the current digest,
@@ -206,12 +209,11 @@ func (s *Summaries) Warm(ctx context.Context, st *Store) {
 		return
 	}
 	names, top := topTopics(snap.Stories, nil)
-	live := liveIDs(snap.Stories)
 	for _, name := range names {
 		if ctx.Err() != nil {
 			return
 		}
-		_, _ = s.brief(ctx, name, top[strings.ToLower(name)], live)
+		_, _ = s.brief(ctx, name, top[strings.ToLower(name)])
 	}
 }
 
@@ -253,13 +255,13 @@ func reportsOf(st dedup.Story) []summarize.Report {
 	return out
 }
 
-func (s *Summaries) fail(w http.ResponseWriter, err error) {
+// failure maps a summary error to an HTTP status and a message for clients.
+// Other errors stay in the server log.
+func failure(err error) (int, string) {
 	if errors.Is(err, ErrDailyLimit) {
-		writeError(w, http.StatusTooManyRequests, err.Error())
-		return
+		return http.StatusTooManyRequests, err.Error()
 	}
-	s.logf("summary: %v", err)
-	writeError(w, http.StatusBadGateway, "the summary could not be written; try again later")
+	return http.StatusBadGateway, "the summary could not be written; try again later"
 }
 
 func (s *Summaries) logf(format string, args ...any) {
@@ -291,7 +293,11 @@ func handleDetail(st *Store, sum *Summaries) http.HandlerFunc {
 		story := snap.Stories[i]
 		e, err := sum.detail(r.Context(), story, snap.Stories)
 		if err != nil {
-			sum.fail(w, err)
+			if !errors.Is(err, ErrDailyLimit) {
+				sum.logf("summary: detail %q: %v", story.ID, err)
+			}
+			status, msg := failure(err)
+			writeError(w, status, msg)
 			return
 		}
 		type report struct {
@@ -338,16 +344,13 @@ func handleBrief(st *Store, sum *Summaries) http.HandlerFunc {
 		}
 		topics := make([]topic, 0, len(names))
 		for _, name := range names {
-			e, err := sum.brief(r.Context(), name, top[strings.ToLower(name)], live)
+			e, err := sum.brief(r.Context(), name, top[strings.ToLower(name)])
 			if err != nil {
-				msg := "the brief could not be written; try again later"
-				if errors.Is(err, ErrDailyLimit) {
-					msg = err.Error()
-				}
+				_, msg := failure(err)
 				topics = append(topics, topic{Name: name, StoryIDs: []string{}, Error: msg})
 				continue
 			}
-			topics = append(topics, topic{Name: name, Brief: e.text, GeneratedAt: e.at.Format(time.RFC3339), StoryIDs: e.ids})
+			topics = append(topics, topic{Name: name, Brief: e.text, GeneratedAt: e.at.Format(time.RFC3339), StoryIDs: liveOnly(e.ids, live)})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"topics": topics})
 	}

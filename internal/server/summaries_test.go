@@ -412,7 +412,7 @@ func TestPaidAnswerIsCachedWhenClientLeaves(t *testing.T) {
 	}
 }
 
-func TestBriefRegeneratesWhenAStoryLeaves(t *testing.T) {
+func TestBriefDropsStoriesThatLeft(t *testing.T) {
 	sum := &countingSummarizer{}
 	s, _ := newTestSummaries(sum, 10)
 	st := &Store{}
@@ -429,8 +429,11 @@ func TestBriefRegeneratesWhenAStoryLeaves(t *testing.T) {
 
 	var body briefBody
 	decode(t, get(t, h, "/v1/brief", "Bearer "+token), &body)
-	if sum.brief != 2 || !slices.Equal(body.Topics[0].StoryIDs, []string{"b"}) {
-		t.Errorf("calls = %d, story_ids = %v; want a new brief without the story that left", sum.brief, body.Topics[0].StoryIDs)
+	if sum.brief != 1 {
+		t.Errorf("summarizer called %d times, want 1: a story ageing out doesn't rewrite the daily brief", sum.brief)
+	}
+	if !slices.Equal(body.Topics[0].StoryIDs, []string{"b"}) {
+		t.Errorf("story_ids = %v, want only the story still in the digest", body.Topics[0].StoryIDs)
 	}
 }
 
