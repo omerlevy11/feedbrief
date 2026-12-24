@@ -4,7 +4,22 @@
     {"name": "The Guardian World", "url": "https://www.theguardian.com/world/rss", "category": "world", "trust": "high"},
     {"name": "NPR World", "url": "https://feeds.npr.org/1004/rss.xml", "category": "world", "trust": "high"},
     {"name": "BBC Technology", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "category": "tech", "trust": "high"},
-    {"name": "Hacker News", "url": "https://news.ycombinator.com/rss", "category": "tech", "trust": "low"}
+    {"name": "Hacker News", "url": "https://news.ycombinator.com/rss", "category": "tech", "trust": "low"},
+    {"name": "BBC Business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml", "category": "business", "trust": "high"},
+    {"name": "The Guardian Business", "url": "https://www.theguardian.com/uk/business/rss", "category": "business", "trust": "high"},
+    {"name": "NPR Business", "url": "https://feeds.npr.org/1006/rss.xml", "category": "business", "trust": "high"},
+    {"name": "BBC Science", "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "category": "science", "trust": "high"},
+    {"name": "The Guardian Science", "url": "https://www.theguardian.com/science/rss", "category": "science", "trust": "high"},
+    {"name": "NPR Science", "url": "https://feeds.npr.org/1007/rss.xml", "category": "science", "trust": "high"},
+    {"name": "BBC Health", "url": "https://feeds.bbci.co.uk/news/health/rss.xml", "category": "health", "trust": "high"},
+    {"name": "The Guardian Health", "url": "https://www.theguardian.com/society/health/rss", "category": "health", "trust": "high"},
+    {"name": "NPR Health", "url": "https://feeds.npr.org/1128/rss.xml", "category": "health", "trust": "high"},
+    {"name": "BBC Sport", "url": "https://feeds.bbci.co.uk/sport/rss.xml", "category": "sport", "trust": "high"},
+    {"name": "The Guardian Sport", "url": "https://www.theguardian.com/uk/sport/rss", "category": "sport", "trust": "high"},
+    {"name": "NPR Sports", "url": "https://feeds.npr.org/1055/rss.xml", "category": "sport", "trust": "high"},
+    {"name": "BBC Entertainment", "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", "category": "entertainment", "trust": "high"},
+    {"name": "The Guardian Culture", "url": "https://www.theguardian.com/uk/culture/rss", "category": "entertainment", "trust": "high"},
+    {"name": "NPR Culture", "url": "https://feeds.npr.org/1008/rss.xml", "category": "entertainment", "trust": "high"}
   ],
   "blocked_domains": ["aljazeera.com", "aljazeera.net"],
   "exclude_path_segments": ["commentisfree", "opinion", "opinions", "editorial", "editorials"]
