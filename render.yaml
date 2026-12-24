@@ -1,0 +1,16 @@
+# Render Blueprint for the feedbrief server. See "Deploy on Render" in the README.
+services:
+  - type: web
+    name: feedbrief
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: PORT
+        value: "10000" # the Dockerfile listens on :10000
+      - key: FEEDBRIEF_TOKEN
+        generateValue: true # copy it from the dashboard into the app
+      - key: ANTHROPIC_API_KEY
+        sync: false # entered in the dashboard when the Blueprint is created
