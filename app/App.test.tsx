@@ -9,12 +9,21 @@ jest.mock('./src/settings', () => ({
   loadSettings: jest.fn(),
   saveSettings: jest.fn(async () => {}),
   clearSettings: jest.fn(async () => {}),
+  loadTopics: jest.fn(async () => []),
+  saveTopics: jest.fn(async () => {}),
 }));
 
 const mockGetDigest = jest.fn();
 jest.mock('./src/api', () => ({
   ...jest.requireActual('./src/api'),
-  createClient: () => ({ getDigest: mockGetDigest, getStory: jest.fn(), getTopics: jest.fn() }),
+  createClient: () => ({
+    getDigest: mockGetDigest,
+    getStory: jest.fn(),
+    getTopics: async () => [
+      { name: 'tech', stories: 1 },
+      { name: 'world', stories: 1 },
+    ],
+  }),
 }));
 
 beforeEach(() => {
@@ -67,4 +76,18 @@ test('opens a story from Today and goes back', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(await screen.findByText('Today')).toBeOnTheScreen();
+});
+
+test('turning a topic off saves the choice and narrows Today', async () => {
+  loadSettings.mockResolvedValue({ serverUrl: 'https://h.example.com', token: 't' });
+  mockGetDigest.mockResolvedValue({ updatedAt: '2026-12-24T11:00:00Z', failedFeeds: [], stories: [] });
+  await render(<App />);
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Topics' }));
+  await fireEvent(await screen.findByRole('switch', { name: 'Tech' }), 'valueChange', false);
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+
+  expect(settings.saveTopics).toHaveBeenCalledWith(['world']);
+  expect(await screen.findByText('Today')).toBeOnTheScreen();
+  expect(mockGetDigest).toHaveBeenLastCalledWith(['world']);
 });

@@ -38,7 +38,7 @@ const digest: Digest = {
 };
 
 test('groups headlines by topic in the order the server ranked them', async () => {
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
 
   expect(await screen.findByText('Quake hits coast')).toBeOnTheScreen();
   const headers = screen.getAllByRole('header').map((h) => h.props.children);
@@ -49,7 +49,7 @@ test('groups headlines by topic in the order the server ranked them', async () =
 
 test('opens a story when its headline is pressed', async () => {
   const onOpenStory = jest.fn();
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
 
   await fireEvent.press(await screen.findByText('New chip announced'));
 
@@ -62,6 +62,8 @@ test('names feeds that failed', async () => {
       client={client(async () => ({ ...digest, failedFeeds: ['NPR World'] }))}
       onOpenStory={jest.fn()}
       onDisconnect={jest.fn()}
+      topics={[]}
+      onOpenTopics={jest.fn()}
     />,
   );
 
@@ -75,7 +77,7 @@ test('shows a message and retries after a failure', async () => {
     if (calls === 1) throw new ApiError('not_ready', 'the first refresh has not finished yet', 503);
     return digest;
   });
-  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} />);
+  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
 
   expect(await screen.findByText(/just woke up/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -92,10 +94,26 @@ test('offers to disconnect when the token is wrong', async () => {
       })}
       onOpenStory={jest.fn()}
       onDisconnect={onDisconnect}
+      topics={[]}
+      onOpenTopics={jest.fn()}
     />,
   );
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Disconnect' }));
 
   expect(onDisconnect).toHaveBeenCalled();
+});
+
+test('asks only for the chosen topics and opens the picker', async () => {
+  const c = client(async () => digest);
+  const onOpenTopics = jest.fn();
+  await render(
+    <TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={['world']} onOpenTopics={onOpenTopics} />,
+  );
+
+  await screen.findByText('Quake hits coast');
+  expect(c.getDigest).toHaveBeenCalledWith(['world']);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Topics' }));
+  expect(onOpenTopics).toHaveBeenCalled();
 });

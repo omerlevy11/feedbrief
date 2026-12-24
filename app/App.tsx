@@ -6,7 +6,8 @@ import { createClient, type Story } from './src/api';
 import { ConnectScreen } from './src/ConnectScreen';
 import { StoryScreen } from './src/StoryScreen';
 import { TodayScreen } from './src/TodayScreen';
-import { clearSettings, loadSettings, saveSettings, type Settings } from './src/settings';
+import { TopicsScreen } from './src/TopicsScreen';
+import { clearSettings, loadSettings, loadTopics, saveSettings, saveTopics, type Settings } from './src/settings';
 
 async function check(serverUrl: string, token: string) {
   await createClient({ baseUrl: serverUrl, token }).getTopics();
@@ -16,6 +17,8 @@ export default function App() {
   // undefined while the saved settings load; null when there are none.
   const [settings, setSettings] = useState<Settings | null | undefined>(undefined);
   const [story, setStory] = useState<Story | null>(null);
+  const [topics, setTopics] = useState<string[]>([]);
+  const [pickingTopics, setPickingTopics] = useState(false);
 
   const client = useMemo(
     () => (settings ? createClient({ baseUrl: settings.serverUrl, token: settings.token }) : null),
@@ -23,18 +26,25 @@ export default function App() {
   );
 
   useEffect(() => {
+    loadTopics().then(setTopics, () => {});
     loadSettings().then(setSettings, () => setSettings(null));
   }, []);
 
-  // Android's back button closes an open story.
+  // Android's back button closes an open story or the topic picker.
   useEffect(() => {
-    if (!story) return;
+    if (!story && !pickingTopics) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setStory(null);
+      setPickingTopics(false);
       return true;
     });
     return () => sub.remove();
-  }, [story]);
+  }, [story, pickingTopics]);
+
+  function changeTopics(t: string[]) {
+    setTopics(t);
+    saveTopics(t).catch(() => {});
+  }
 
   async function connected(s: Settings) {
     await saveSettings(s);
@@ -53,14 +63,24 @@ export default function App() {
   } else if (settings === null) {
     body = <ConnectScreen check={check} onConnected={connected} />;
   } else if (client) {
-    // Today stays mounted under an open story, so going back doesn't fetch
-    // the digest again.
+    // Today stays mounted under an open story or the picker, so going back
+    // doesn't fetch the digest again.
+    const covered = story !== null || pickingTopics;
     body = (
       <>
-        <View style={story ? styles.hidden : styles.container}>
-          <TodayScreen client={client} onOpenStory={setStory} onDisconnect={disconnect} />
+        <View style={covered ? styles.hidden : styles.container}>
+          <TodayScreen
+            client={client}
+            onOpenStory={setStory}
+            onDisconnect={disconnect}
+            topics={topics}
+            onOpenTopics={() => setPickingTopics(true)}
+          />
         </View>
         {story ? <StoryScreen story={story} onBack={() => setStory(null)} /> : null}
+        {pickingTopics ? (
+          <TopicsScreen client={client} selected={topics} onChange={changeTopics} onDone={() => setPickingTopics(false)} />
+        ) : null}
       </>
     );
   }

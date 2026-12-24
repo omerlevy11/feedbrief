@@ -3,11 +3,15 @@ import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, 
 
 import { ApiError, type Client, type Digest, type Story } from './api';
 import { errorMessage } from './messages';
+import { topicLabel } from './topicName';
 
 type Props = {
   client: Client;
   onOpenStory: (story: Story) => void;
   onDisconnect: () => void;
+  // The chosen topics; empty means all.
+  topics: string[];
+  onOpenTopics: () => void;
 };
 
 type Section = { title: string; data: Story[] };
@@ -19,14 +23,14 @@ const OTHER = 'Other';
 export function groupByTopic(stories: Story[]): Section[] {
   const sections = new Map<string, Story[]>();
   for (const s of stories) {
-    const title = s.category ? s.category.charAt(0).toUpperCase() + s.category.slice(1) : OTHER;
+    const title = s.category ? topicLabel(s.category) : OTHER;
     sections.set(title, [...(sections.get(title) ?? []), s]);
   }
   const list = [...sections].map(([title, data]) => ({ title, data }));
   return [...list.filter((s) => s.title !== OTHER), ...list.filter((s) => s.title === OTHER)];
 }
 
-export function TodayScreen({ client, onOpenStory, onDisconnect }: Props) {
+export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics }: Props) {
   const [digest, setDigest] = useState<Digest | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -34,10 +38,13 @@ export function TodayScreen({ client, onOpenStory, onDisconnect }: Props) {
   // Bumped to fetch again (pull to refresh, Try again).
   const [attempt, setAttempt] = useState(0);
 
+  // A string, so a new array with the same topics doesn't fetch again.
+  const topicKey = topics.join(',');
+
   useEffect(() => {
     let current = true;
     client
-      .getDigest()
+      .getDigest(topicKey ? topicKey.split(',') : [])
       .then(
         (d) => {
           if (!current) return;
@@ -54,7 +61,7 @@ export function TodayScreen({ client, onOpenStory, onDisconnect }: Props) {
     return () => {
       current = false;
     };
-  }, [client, attempt]);
+  }, [client, attempt, topicKey]);
 
   const load = () => {
     setLoading(true);
@@ -94,7 +101,12 @@ export function TodayScreen({ client, onOpenStory, onDisconnect }: Props) {
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
       ListHeaderComponent={
         <View style={styles.header}>
-          <Text style={styles.title}>Today</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>Today</Text>
+            <Pressable accessibilityRole="button" onPress={onOpenTopics} hitSlop={12}>
+              <Text style={styles.link}>Topics</Text>
+            </Pressable>
+          </View>
           <Text style={styles.muted}>Updated {new Date(digest.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
           {error ? <Text style={styles.error}>{errorMessage(error)}</Text> : null}
           {digest.failedFeeds.length ? (
@@ -123,6 +135,7 @@ export function TodayScreen({ client, onOpenStory, onDisconnect }: Props) {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   header: { padding: 16, paddingTop: 56, gap: 4 },
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontSize: 28, fontWeight: '700' },
   section: { fontSize: 18, fontWeight: '600', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
   item: { paddingHorizontal: 16, paddingVertical: 10, gap: 2 },
