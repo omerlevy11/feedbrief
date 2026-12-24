@@ -20,6 +20,10 @@
 // link hosts (ignoring a leading "www.") among reports from trusted feeds.
 // Two feeds from the same outlet link to the same site, so they count once,
 // and reports from untrusted feeds, such as aggregators, do not count.
+//
+// Merge applies groups found by an outside matcher, such as a model that
+// sees the same event under different headlines, and recounts ConfirmedBy
+// over the merged reports.
 package dedup
 
 import (
@@ -65,6 +69,9 @@ type Story struct {
 	// ConfirmedBy is the number of independent trusted outlets that reported
 	// the story; see the package comment.
 	ConfirmedBy int
+	// trustedHosts lists those outlets' sites, sorted, so Merge can recount
+	// them. ConfirmedBy is always its length.
+	trustedHosts []string
 }
 
 // Ref is another report of the same story. Title and Summary are that
@@ -173,7 +180,8 @@ func buildStory(ms []member) Story {
 		Summary:   lead.entry.Item.Summary,
 	}
 
-	s.ConfirmedBy = confirmedBy(ms)
+	s.trustedHosts = outlets(ms)
+	s.ConfirmedBy = len(s.trustedHosts)
 
 	type key struct{ source, norm string }
 	seen := map[key]bool{{lead.entry.Source, lead.norm}: true}
@@ -193,7 +201,7 @@ func buildStory(ms []member) Story {
 	return s
 }
 
-func confirmedBy(ms []member) int {
+func outlets(ms []member) []string {
 	outlets := make(map[string]bool)
 	for _, m := range ms {
 		if !m.entry.Trusted {
@@ -208,7 +216,20 @@ func confirmedBy(ms []member) int {
 			outlets[host] = true
 		}
 	}
-	return len(outlets)
+	return sortedKeys(outlets)
+}
+
+// sortedKeys returns the keys of set in order, or nil if it is empty.
+func sortedKeys(set map[string]bool) []string {
+	if len(set) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func anySimilar(a, b []map[string]bool) bool {
