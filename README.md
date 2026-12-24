@@ -70,11 +70,11 @@ Stories use the same fields as the JSON output below. The token comes from the `
 
 ### Summaries
 
-The brief and detail endpoints are written by Claude (`--model`, default `claude-haiku-5-5`) from the titles and feed snippets feedbrief already has; articles are never fetched. They need `ANTHROPIC_API_KEY` in the environment and answer 503 without it.
+The brief and detail endpoints are written by Claude Haiku (`claude-haiku-5-5`) from the titles and feed snippets feedbrief already has; articles are never fetched. They need `ANTHROPIC_API_KEY` in the environment and answer 503 without it.
 
-- A topic's brief is kept for `--brief-every` (default `24h`), so it is a daily brief, not a live one.
-- A story's detail is written on first request and kept until another outlet's report joins the story.
-- At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, the endpoints answer 429. If Claude fails or declines, they answer 502 and nothing is cached.
+- Topic briefs are written after each refresh when they are missing, a day old, or list a story that has left the digest, so opening the app doesn't wait on Claude. If a new brief can't be written, the previous one is served; a topic with no brief at all gets an `error` field instead.
+- A story's detail is written on first request and kept until any of its reports change.
+- At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, detail answers 429. If Claude fails or declines, detail answers 502 and nothing is cached. Each call has a 45-second limit.
 
 ## Sample output
 

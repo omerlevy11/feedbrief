@@ -80,11 +80,15 @@ func Refresh(ctx context.Context, st *Store, run func(context.Context) pipeline.
 }
 
 // RefreshLoop refreshes immediately, then every interval, until ctx ends.
-func RefreshLoop(ctx context.Context, st *Store, run func(context.Context) pipeline.Result, interval time.Duration, now func() time.Time, logf func(string, ...any)) {
+// after, if not nil, runs after each refresh.
+func RefreshLoop(ctx context.Context, st *Store, run func(context.Context) pipeline.Result, interval time.Duration, now func() time.Time, logf func(string, ...any), after func(context.Context)) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		Refresh(ctx, st, run, now, logf)
+		if after != nil {
+			after(ctx)
+		}
 		select {
 		case <-ctx.Done():
 			return

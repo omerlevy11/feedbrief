@@ -123,7 +123,6 @@ func TestServeUsageErrors(t *testing.T) {
 		"zero workers":     {"serve", "--workers", "0"},
 		"negative timeout": {"serve", "--timeout", "-1s"},
 		"zero summaries":   {"serve", "--max-summaries", "0"},
-		"zero brief-every": {"serve", "--brief-every", "0s"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -228,7 +227,25 @@ func TestServeSummariesWithClaude(t *testing.T) {
 		"ANTHROPIC_API_KEY":  "test-key",
 		"ANTHROPIC_BASE_URL": api.URL,
 	})
-	addr, stderr, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms", "--model", "claude-test-model"}, e)
+	addr, stderr, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms"}, e)
+
+	// Briefs are written after the first refresh, before anyone asks.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		n := len(models)
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no brief was written ahead of requests; stderr:\n%s", stderr())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	before := len(models)
+	mu.Unlock()
 
 	code, body := getReady(t, addr, "/v1/brief", "s3cret")
 	if code != http.StatusOK || !strings.Contains(string(body), "A quake hit Japan, BBC reports.") {
@@ -236,7 +253,10 @@ func TestServeSummariesWithClaude(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(models) == 0 || models[0] != "claude-test-model" {
-		t.Errorf("models sent = %v, want claude-test-model", models)
+	if len(models) != before {
+		t.Errorf("GET /v1/brief made %d new Claude calls, want 0 (already written)", len(models)-before)
+	}
+	if models[0] != "claude-haiku-5-5" {
+		t.Errorf("model = %q, want claude-haiku-5-5", models[0])
 	}
 }

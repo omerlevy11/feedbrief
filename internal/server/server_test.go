@@ -62,7 +62,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {
 
 func TestAuthRequired(t *testing.T) {
 	h := Handler(sampleStore(), token, nil)
-	for _, path := range []string{"/v1/digest", "/v1/stories/quake", "/v1/topics"} {
+	for _, path := range []string{"/v1/digest", "/v1/stories/quake", "/v1/topics", "/v1/brief", "/v1/stories/quake/detail"} {
 		for name, auth := range map[string]string{
 			"missing":     "",
 			"wrong token": "Bearer nope",
@@ -168,6 +168,27 @@ func TestOnlyGET(t *testing.T) {
 	}
 }
 
+func TestRefreshLoopCallsAfterEachRefresh(t *testing.T) {
+	st := &Store{}
+	run := func(context.Context) pipeline.Result {
+		return pipeline.Result{Feeds: 1, Stories: []dedup.Story{{ID: "s"}}}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	sawStore := make(chan bool, 1)
+	after := func(context.Context) {
+		_, ok := st.Get()
+		select {
+		case sawStore <- ok:
+		default:
+		}
+		cancel()
+	}
+	RefreshLoop(ctx, st, run, time.Hour, time.Now, t.Logf, after)
+	if !<-sawStore {
+		t.Error("after ran before the snapshot was stored")
+	}
+}
+
 func TestRefreshLoop(t *testing.T) {
 	var calls atomic.Int32
 	run := func(context.Context) pipeline.Result {
@@ -181,7 +202,7 @@ func TestRefreshLoop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		RefreshLoop(ctx, st, run, 10*time.Millisecond, func() time.Time { return time.Unix(0, 0) }, t.Logf)
+		RefreshLoop(ctx, st, run, 10*time.Millisecond, func() time.Time { return time.Unix(0, 0) }, t.Logf, nil)
 		close(done)
 	}()
 

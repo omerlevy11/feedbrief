@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync"
 	"testing"
@@ -15,19 +17,27 @@ import (
 
 // countingSummarizer wraps summarize.Fake, counts calls and can fail.
 type countingSummarizer struct {
-	mu     sync.Mutex
-	detail int
-	brief  int
-	err    error
-	topics []string
-	inputs [][][]summarize.Report
+	mu        sync.Mutex
+	detail    int
+	brief     int
+	err       error
+	failTopic string
+	during    func(ctx context.Context) // runs inside each call
+	topics    []string
+	inputs    [][][]summarize.Report
 }
 
 func (c *countingSummarizer) Detail(ctx context.Context, reports []summarize.Report) (string, error) {
 	c.mu.Lock()
 	c.detail++
-	err := c.err
+	err, during := c.err, c.during
 	c.mu.Unlock()
+	if during != nil {
+		during(ctx)
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if err != nil {
 		return "", err
 	}
@@ -40,6 +50,9 @@ func (c *countingSummarizer) Brief(ctx context.Context, topic string, stories []
 	c.topics = append(c.topics, topic)
 	c.inputs = append(c.inputs, stories)
 	err := c.err
+	if topic == c.failTopic {
+		err = errors.New("boom")
+	}
 	c.mu.Unlock()
 	if err != nil {
 		return "", err
@@ -83,8 +96,12 @@ func summaryStore() *Store {
 }
 
 func newTestSummaries(s summarize.Summarizer, maxCalls int) (*Summaries, *fakeClock) {
+	return newTestSummariesTTL(s, maxCalls, 24*time.Hour)
+}
+
+func newTestSummariesTTL(s summarize.Summarizer, maxCalls int, ttl time.Duration) (*Summaries, *fakeClock) {
 	clock := &fakeClock{t: time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)}
-	return NewSummaries(s, maxCalls, 24*time.Hour, clock.now), clock
+	return NewSummaries(s, maxCalls, ttl, clock.now), clock
 }
 
 type detailBody struct {
@@ -205,6 +222,7 @@ type briefBody struct {
 		Brief       string   `json:"brief"`
 		GeneratedAt string   `json:"generated_at"`
 		StoryIDs    []string `json:"story_ids"`
+		Error       string   `json:"error"`
 	} `json:"topics"`
 }
 
@@ -318,4 +336,159 @@ func TestSummariesOff(t *testing.T) {
 			t.Errorf("%s: status %d, error %q; want 503 with a message", path, rec.Code, body.Error)
 		}
 	}
+}
+
+func TestDetailRegeneratesWhenTextChanges(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 10)
+	st := summaryStore()
+	h := Handler(st, token, s)
+
+	get(t, h, "/v1/stories/quake/detail", "Bearer "+token)
+	snap, _ := st.Get()
+	stories := slices.Clone(snap.Stories)
+	stories[0].Title = "Quake strikes Japan, 3 dead"
+	snap.Stories = stories
+	st.Set(snap)
+	get(t, h, "/v1/stories/quake/detail", "Bearer "+token)
+	if sum.detail != 2 {
+		t.Errorf("summarizer called %d times, want 2 after a corrected title", sum.detail)
+	}
+}
+
+func TestSummaryCallTimesOut(t *testing.T) {
+	sum := &countingSummarizer{during: func(ctx context.Context) { <-ctx.Done() }}
+	s, _ := newTestSummaries(sum, 10)
+	s.CallTimeout = 50 * time.Millisecond
+
+	start := time.Now()
+	rec := get(t, Handler(summaryStore(), token, s), "/v1/stories/quake/detail", "Bearer "+token)
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", rec.Code)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("request took %v, want it bounded by the call timeout", d)
+	}
+}
+
+func TestAbandonedRequestCostsNothing(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/v1/stories/quake/detail", nil).WithContext(ctx)
+	req.Header.Set("Authorization", "Bearer "+token)
+	Handler(summaryStore(), token, s).ServeHTTP(httptest.NewRecorder(), req)
+
+	if sum.detail != 0 {
+		t.Errorf("summarizer called %d times for a request that was already gone", sum.detail)
+	}
+	s.mu.Lock()
+	calls := s.calls
+	s.mu.Unlock()
+	if calls != 0 {
+		t.Errorf("%d calls counted, want 0", calls)
+	}
+}
+
+func TestPaidAnswerIsCachedWhenClientLeaves(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sum := &countingSummarizer{during: func(context.Context) { cancel() }}
+	s, _ := newTestSummaries(sum, 10)
+	h := Handler(summaryStore(), token, s)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/stories/quake/detail", nil).WithContext(ctx)
+	req.Header.Set("Authorization", "Bearer "+token)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	sum.mu.Lock()
+	sum.during = nil
+	sum.mu.Unlock()
+	if rec := get(t, h, "/v1/stories/quake/detail", "Bearer "+token); rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", rec.Code)
+	}
+	if sum.detail != 1 {
+		t.Errorf("summarizer called %d times, want 1: the first answer was paid for", sum.detail)
+	}
+}
+
+func TestBriefRegeneratesWhenAStoryLeaves(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 10)
+	st := &Store{}
+	st.Set(Snapshot{UpdatedAt: time.Now(), Stories: []dedup.Story{
+		{ID: "a", Title: "A", URL: "https://a.example/a", Category: "world"},
+		{ID: "b", Title: "B", URL: "https://a.example/b", Category: "world"},
+	}})
+	h := Handler(st, token, s)
+
+	get(t, h, "/v1/brief", "Bearer "+token)
+	snap, _ := st.Get()
+	snap.Stories = snap.Stories[1:]
+	st.Set(snap)
+
+	var body briefBody
+	decode(t, get(t, h, "/v1/brief", "Bearer "+token), &body)
+	if sum.brief != 2 || !slices.Equal(body.Topics[0].StoryIDs, []string{"b"}) {
+		t.Errorf("calls = %d, story_ids = %v; want a new brief without the story that left", sum.brief, body.Topics[0].StoryIDs)
+	}
+}
+
+func TestBriefServesOldBriefOverLimit(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, clock := newTestSummariesTTL(sum, 1, time.Hour)
+	h := Handler(summaryStore(), token, s)
+
+	get(t, h, "/v1/brief?topics=world", "Bearer "+token)
+	clock.add(2 * time.Hour) // expired, same UTC day, limit used up
+	rec := get(t, h, "/v1/brief?topics=world", "Bearer "+token)
+	var body briefBody
+	decode(t, rec, &body)
+	if rec.Code != http.StatusOK || len(body.Topics) != 1 || body.Topics[0].Brief == "" || body.Topics[0].GeneratedAt != "2026-12-18T10:00:00Z" {
+		t.Errorf("status %d, body %+v; want the earlier brief", rec.Code, body)
+	}
+}
+
+func TestBriefTopicErrorsArePerTopic(t *testing.T) {
+	sum := &countingSummarizer{failTopic: "tech"}
+	s, _ := newTestSummaries(sum, 10)
+	rec := get(t, Handler(summaryStore(), token, s), "/v1/brief", "Bearer "+token)
+	var body briefBody
+	decode(t, rec, &body)
+	if rec.Code != http.StatusOK || len(body.Topics) != 2 {
+		t.Fatalf("status %d, body %+v; want 200 with both topics", rec.Code, body)
+	}
+	tech, world := body.Topics[0], body.Topics[1]
+	if tech.Error == "" || tech.Brief != "" {
+		t.Errorf("tech = %+v, want an error and no brief", tech)
+	}
+	if world.Error != "" || world.Brief == "" {
+		t.Errorf("world = %+v, want a brief", world)
+	}
+}
+
+func TestBriefOverLimitWithoutOldBrief(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 1)
+	var body briefBody
+	decode(t, get(t, Handler(summaryStore(), token, s), "/v1/brief", "Bearer "+token), &body)
+	if body.Topics[0].Error != "" || body.Topics[1].Error != ErrDailyLimit.Error() {
+		t.Errorf("topics = %+v, want tech written and world over the daily limit", body.Topics)
+	}
+}
+
+func TestWarmWritesBriefsAhead(t *testing.T) {
+	sum := &countingSummarizer{}
+	s, _ := newTestSummaries(sum, 10)
+	st := summaryStore()
+
+	s.Warm(context.Background(), st)
+	if sum.brief != 2 {
+		t.Fatalf("Warm made %d brief calls, want 2 (tech, world)", sum.brief)
+	}
+	get(t, Handler(st, token, s), "/v1/brief", "Bearer "+token)
+	if sum.brief != 2 {
+		t.Errorf("GET /v1/brief after Warm made %d more calls, want 0", sum.brief-2)
+	}
+	s.Warm(context.Background(), &Store{}) // before the first refresh: nothing to do
 }
