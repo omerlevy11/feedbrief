@@ -77,6 +77,17 @@ The brief and detail endpoints are written by Claude Haiku (`claude-haiku-5-5`) 
 - After each refresh, one Claude call groups stories that report the same event under different headlines, using each story's lead title and snippet. Merged stories list every report and count each trusted outlet toward `confirmed_by`. A group is ignored if it spans topics or names one source twice. If the call fails or the daily limit is reached, the digest is served unmatched. With about 75 stories, the prompt is roughly 22,000 characters.
 - At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, detail answers 429. If Claude fails or declines, detail answers 502 and nothing is cached. Each call has a 45-second limit.
 
+### Deploy on Render
+
+The repo has a `Dockerfile` and a `render.yaml` Blueprint for one free Render web service in Frankfurt. In the Render dashboard, choose New > Blueprint, pick this repository, and paste your Anthropic API key when asked. Render generates `FEEDBRIEF_TOKEN`; copy it from the service's Environment page into the app. Every push to `main` redeploys.
+
+The image uses `examples/config.json` as its feed list. To change the feeds, edit that file or point the Dockerfile at another one.
+
+What the free plan means for feedbrief:
+
+- The service sleeps after 15 minutes without requests and takes about a minute to wake. While it sleeps, the feeds aren't refreshed, so the first request after a sleep waits for the wake-up and a fresh fetch.
+- Everything is kept in memory, so a sleep, restart or deploy clears the digest, the cached briefs and details, and the daily call count. Each wake rewrites one brief per topic; with the example config that is 2 Haiku calls, a fraction of a cent (an estimate, not measured), and details opened again are paid again. `--max-summaries` limits calls per run, not per day across restarts, so set a monthly spend limit in the Anthropic Console as the real ceiling.
+
 ## Sample output
 
 A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:50 UTC printed 82 stories. Excerpt:
