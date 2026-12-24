@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Story } from './api';
+import { Picture } from './Picture';
 import { colors, fonts, topicLook } from './theme';
 import { topicLabel } from './topicName';
 
@@ -31,7 +32,7 @@ export function StoryScreen({ story, onBack }: Props) {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       {story.imageUrl ? (
-        <Image testID="story-picture" source={{ uri: story.imageUrl }} style={styles.picture} resizeMode="cover" />
+        <Picture testID="story-picture" uri={story.imageUrl} style={styles.picture} />
       ) : (
         <View style={styles.noPicture} />
       )}

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActivityIndicator, Image, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, type Client, type Digest, type Story } from './api';
 import { errorMessage } from './messages';
+import { Picture } from './Picture';
 import { colors, fonts, topicLook } from './theme';
 import { timeAgo } from './timeAgo';
 import { topicLabel } from './topicName';
@@ -185,7 +186,7 @@ function LeadStory({ story, onPress }: { story: Story; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.lead, pressed && styles.pressed]}>
       {story.imageUrl ? (
-        <Image testID="lead-picture" source={{ uri: story.imageUrl }} style={styles.leadImage} resizeMode="cover" />
+        <Picture testID="lead-picture" uri={story.imageUrl} style={styles.leadImage} />
       ) : (
         <View style={[styles.leadImage, styles.leadPlaceholder, { backgroundColor: look.color + '1F' }]}>
           <Ionicons name={look.icon} size={56} color={look.color} />
@@ -220,7 +221,7 @@ function StoryRow({ story, last, onPress }: { story: Story; last: boolean; onPre
         <Confirmed count={story.confirmedBy} />
       </View>
       {story.imageUrl ? (
-        <Image testID={`picture-${story.id}`} source={{ uri: story.imageUrl }} style={styles.thumb} resizeMode="cover" />
+        <Picture testID={`picture-${story.id}`} uri={story.imageUrl} style={styles.thumb} />
       ) : null}
     </Pressable>
   );
