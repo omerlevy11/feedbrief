@@ -11,6 +11,7 @@ export type Story = {
   category: string | null;
   publishedAt: string | null;
   summary: string;
+  imageUrl: string | null;
   alsoReportedBy: Ref[];
   confirmedBy: number;
 };
@@ -44,6 +45,7 @@ type JSONStory = {
   category: string | null;
   published_at: string | null;
   summary: string;
+  image_url?: string | null;
   also_reported_by: Ref[] | null;
   confirmed_by: number;
 };
@@ -57,6 +59,7 @@ function toStory(s: JSONStory): Story {
     category: s.category,
     publishedAt: s.published_at,
     summary: s.summary,
+    imageUrl: s.image_url ?? null,
     alsoReportedBy: s.also_reported_by ?? [],
     confirmedBy: s.confirmed_by,
   };

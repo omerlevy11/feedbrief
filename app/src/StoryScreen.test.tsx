@@ -15,6 +15,7 @@ const story: Story = {
   category: 'world',
   publishedAt: '2026-12-24T10:00:00Z',
   summary: 'A strong earthquake struck the coast on Thursday.',
+  imageUrl: null,
   alsoReportedBy: [
     { source: 'NPR World', url: 'https://www.npr.org/1' },
     { source: 'The Guardian World', url: 'https://www.theguardian.com/1' },
@@ -70,4 +71,14 @@ test('goes back', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
 
   expect(onBack).toHaveBeenCalled();
+});
+
+test('shows the feed picture when there is one', async () => {
+  await render(<StoryScreen story={{ ...story, imageUrl: 'https://img.example/a.jpg' }} onBack={jest.fn()} />);
+  expect(screen.getByTestId('story-picture')).toHaveProp('source', { uri: 'https://img.example/a.jpg' });
+});
+
+test('has no picture when the feed gave none', async () => {
+  await render(<StoryScreen story={story} onBack={jest.fn()} />);
+  expect(screen.queryByTestId('story-picture')).toBeNull();
 });

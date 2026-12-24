@@ -1,3 +1,6 @@
+import { Newsreader_400Regular, Newsreader_600SemiBold, Newsreader_700Bold } from '@expo-google-fonts/newsreader';
+import { PublicSans_400Regular, PublicSans_500Medium, PublicSans_600SemiBold } from '@expo-google-fonts/public-sans';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
@@ -7,6 +10,7 @@ import { ConnectScreen } from './src/ConnectScreen';
 import { StoryScreen } from './src/StoryScreen';
 import { TodayScreen } from './src/TodayScreen';
 import { TopicsScreen } from './src/TopicsScreen';
+import { colors } from './src/theme';
 import { clearSettings, loadSettings, loadTopics, saveSettings, saveTopics, type Settings } from './src/settings';
 
 async function check(serverUrl: string, token: string) {
@@ -19,6 +23,15 @@ export default function App() {
   const [story, setStory] = useState<Story | null>(null);
   const [topics, setTopics] = useState<string[]>([]);
   const [pickingTopics, setPickingTopics] = useState(false);
+  // Until the fonts load (or fail to, and the system fonts stand in).
+  const [fontsLoaded, fontError] = useFonts({
+    Newsreader_400Regular,
+    Newsreader_600SemiBold,
+    Newsreader_700Bold,
+    PublicSans_400Regular,
+    PublicSans_500Medium,
+    PublicSans_600SemiBold,
+  });
 
   const client = useMemo(
     () => (settings ? createClient({ baseUrl: settings.serverUrl, token: settings.token }) : null),
@@ -58,8 +71,8 @@ export default function App() {
   }
 
   let body;
-  if (settings === undefined) {
-    body = <ActivityIndicator style={styles.center} />;
+  if (settings === undefined || !(fontsLoaded || fontError)) {
+    body = <ActivityIndicator style={styles.center} color={colors.accent} />;
   } else if (settings === null) {
     body = <ConnectScreen check={check} onConnected={connected} />;
   } else if (client) {
@@ -88,13 +101,13 @@ export default function App() {
   return (
     <View style={styles.container}>
       {body}
-      <StatusBar style="auto" />
+      <StatusBar style="light" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
+  container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   hidden: { display: 'none' },
 });
