@@ -19,7 +19,10 @@ jest.mock('./src/api', () => ({
   createClient: () => ({
     getDigest: mockGetDigest,
     getStory: jest.fn(),
-    getTopics: async () => [{ name: 'world', stories: 1 }],
+    getTopics: async () => [
+      { name: 'tech', stories: 1 },
+      { name: 'world', stories: 1 },
+    ],
   }),
 }));
 
@@ -75,13 +78,13 @@ test('opens a story from Today and goes back', async () => {
   expect(await screen.findByText('Today')).toBeOnTheScreen();
 });
 
-test('choosing a topic saves it and narrows Today', async () => {
+test('turning a topic off saves the choice and narrows Today', async () => {
   loadSettings.mockResolvedValue({ serverUrl: 'https://h.example.com', token: 't' });
   mockGetDigest.mockResolvedValue({ updatedAt: '2026-12-24T11:00:00Z', failedFeeds: [], stories: [] });
   await render(<App />);
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Topics' }));
-  await fireEvent(await screen.findByRole('switch', { name: 'World' }), 'valueChange', true);
+  await fireEvent(await screen.findByRole('switch', { name: 'Tech' }), 'valueChange', false);
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
 
   expect(settings.saveTopics).toHaveBeenCalledWith(['world']);

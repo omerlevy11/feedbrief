@@ -20,18 +20,36 @@ test('lists the server topics with story counts', async () => {
   expect(screen.getByText('Showing all topics')).toBeOnTheScreen();
 });
 
-test('turning a topic on and off updates the selection', async () => {
+test('with all topics showing, every switch is on', async () => {
+  await render(<TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} />);
+
+  expect(await screen.findByRole('switch', { name: 'World' })).toHaveProp('value', true);
+  expect(screen.getByRole('switch', { name: 'Tech' })).toHaveProp('value', true);
+});
+
+test('turning one off from all keeps the rest', async () => {
   const onChange = jest.fn();
-  const { rerender } = await render(
-    <TopicsScreen client={client(topics)} selected={[]} onChange={onChange} onDone={jest.fn()} />,
-  );
+  await render(<TopicsScreen client={client(topics)} selected={[]} onChange={onChange} onDone={jest.fn()} />);
 
-  await fireEvent(await screen.findByRole('switch', { name: 'World' }), 'valueChange', true);
-  expect(onChange).toHaveBeenLastCalledWith(['world']);
-
-  await rerender(<TopicsScreen client={client(topics)} selected={['world', 'tech']} onChange={onChange} onDone={jest.fn()} />);
   await fireEvent(await screen.findByRole('switch', { name: 'Tech' }), 'valueChange', false);
+
   expect(onChange).toHaveBeenLastCalledWith(['world']);
+});
+
+test('turning the last one back on goes back to all', async () => {
+  const onChange = jest.fn();
+  await render(<TopicsScreen client={client(topics)} selected={['world']} onChange={onChange} onDone={jest.fn()} />);
+
+  expect(await screen.findByRole('switch', { name: 'Tech' })).toHaveProp('value', false);
+  await fireEvent(screen.getByRole('switch', { name: 'Tech' }), 'valueChange', true);
+
+  expect(onChange).toHaveBeenLastCalledWith([]);
+});
+
+test('the last topic showing cannot be turned off', async () => {
+  await render(<TopicsScreen client={client(topics)} selected={['world']} onChange={jest.fn()} onDone={jest.fn()} />);
+
+  expect(await screen.findByRole('switch', { name: 'World' })).toBeDisabled();
 });
 
 test('shows an error when topics cannot load', async () => {

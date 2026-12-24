@@ -28,8 +28,15 @@ export function TopicsScreen({ client, selected, onChange, onDone }: Props) {
     };
   }, [client]);
 
+  const names = topics?.map((t) => t.name) ?? [];
+  // What Today shows: the chosen topics, or every topic when none are chosen.
+  const shown = selected.length ? selected : names;
+
   function toggle(name: string, on: boolean) {
-    onChange(on ? [...selected, name] : selected.filter((t) => t !== name));
+    const next = on ? [...shown, name] : shown.filter((t) => t !== name);
+    // Choosing every topic is the same as choosing none: all, including
+    // topics the server adds later.
+    onChange(names.every((n) => next.includes(n)) ? [] : next);
   }
 
   return (
@@ -53,7 +60,8 @@ export function TopicsScreen({ client, selected, onChange, onDone }: Props) {
           </View>
           <Switch
             accessibilityLabel={topicLabel(t.name)}
-            value={selected.includes(t.name)}
+            value={shown.includes(t.name)}
+            disabled={shown.length === 1 && shown[0] === t.name}
             onValueChange={(on) => toggle(t.name, on)}
           />
         </View>
