@@ -179,8 +179,11 @@ func (c *Claude) send(ctx context.Context, system, prompt string, maxTok int64, 
 	if err != nil {
 		return "", fmt.Errorf("summarize: %w", err)
 	}
-	if resp.StopReason == anthropic.StopReasonRefusal {
+	switch resp.StopReason {
+	case anthropic.StopReasonRefusal:
 		return "", ErrRefused
+	case anthropic.StopReasonMaxTokens:
+		return "", errors.New("summarize: reply cut off at the token limit")
 	}
 	var out strings.Builder
 	for _, block := range resp.Content {

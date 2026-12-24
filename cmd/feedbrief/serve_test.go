@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -267,7 +268,9 @@ func TestServeSummariesWithClaude(t *testing.T) {
 }
 
 func TestServeMatchesStoriesWithClaude(t *testing.T) {
-	cfg := standardFeeds(t)
+	// Two uncategorized feeds, so the quake (World Desk) and the markets
+	// story (Wire) are a group the server accepts: same topic, two sources.
+	cfg := writeConfig(t, fixtureServer(t), feedSpec{"World Desk", "/world.xml", ""}, feedSpec{"Wire", "/wire.xml", ""})
 	digestLen := func(addr string) int {
 		code, body := getReady(t, addr, "/v1/digest", "s3cret")
 		var d struct {
@@ -293,6 +296,11 @@ func TestServeMatchesStoriesWithClaude(t *testing.T) {
 			OutputConfig struct {
 				Format json.RawMessage `json:"format"`
 			} `json:"output_config"`
+			Messages []struct {
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"messages"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		text := "A summary."
@@ -300,7 +308,20 @@ func TestServeMatchesStoriesWithClaude(t *testing.T) {
 			mu.Lock()
 			matchCalls++
 			mu.Unlock()
-			text = `{"groups":[[1,2]]}`
+			// Group the stories whose titles mention the quake and the
+			// markets, by their numbers in the prompt.
+			var quake, markets int
+			for _, block := range strings.Split(req.Messages[0].Content[0].Text, "<story n=\"")[1:] {
+				var n int
+				_, _ = fmt.Sscanf(block, "%d", &n)
+				switch {
+				case strings.Contains(block, "earthquake"):
+					quake = n
+				case strings.Contains(block, "Markets"):
+					markets = n
+				}
+			}
+			text = fmt.Sprintf(`{"groups":[[%d,%d]]}`, quake, markets)
 		}
 		reply, _ := json.Marshal(map[string]any{
 			"id": "msg_1", "type": "message", "role": "assistant", "model": "m",
@@ -315,7 +336,7 @@ func TestServeMatchesStoriesWithClaude(t *testing.T) {
 	e := serveEnvWith(map[string]string{"FEEDBRIEF_TOKEN": "s3cret", "ANTHROPIC_API_KEY": "test-key", "ANTHROPIC_BASE_URL": api.URL})
 	addr, stderr, _ := startServe(t, []string{"--config", cfg, "--timeout", "200ms"}, e)
 	if got := digestLen(addr); got != unmatched-1 {
-		t.Errorf("digest has %d stories with matching, want %d (stories 1 and 2 merged); stderr:\n%s", got, unmatched-1, stderr())
+		t.Errorf("digest has %d stories with matching, want %d (quake and markets merged); stderr:\n%s", got, unmatched-1, stderr())
 	}
 	mu.Lock()
 	defer mu.Unlock()

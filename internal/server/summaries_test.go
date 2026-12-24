@@ -557,7 +557,6 @@ func TestMatchCountsTowardLimit(t *testing.T) {
 }
 
 func TestMatchKeepsStoriesOnFailure(t *testing.T) {
-	logged := &strings.Builder{}
 	for name, setup := range map[string]func() (*Summaries, *countingSummarizer){
 		"error": func() (*Summaries, *countingSummarizer) {
 			sum := &countingSummarizer{err: errors.New("boom")}
@@ -573,16 +572,50 @@ func TestMatchKeepsStoriesOnFailure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _ := setup()
+			logged := &strings.Builder{}
 			s.Logf = func(f string, a ...any) { fmt.Fprintf(logged, f, a...) }
 			in := matchStories()
 			got := s.Match(context.Background(), in)
 			if len(got) != len(in) {
 				t.Errorf("got %d stories, want the %d unmatched ones", len(got), len(in))
 			}
+			if !strings.Contains(logged.String(), "match") {
+				t.Errorf("the failure should be logged; log = %q", logged.String())
+			}
 		})
 	}
-	if !strings.Contains(logged.String(), "match") {
-		t.Errorf("failures should be logged; log = %q", logged.String())
+}
+
+func TestMatchIgnoresGroupsWithARepeatedSource(t *testing.T) {
+	// One outlet doesn't report the same event as two stories, so a group
+	// like that is a mistake or an injected "group everything".
+	e := func(source, title, link string) dedup.Entry {
+		return dedup.Entry{Source: source, Category: "world", Trusted: true, Item: feed.Item{Title: title, Link: link}}
+	}
+	stories := dedup.Group([]dedup.Entry{
+		e("BBC", "Storm floods coast", "https://bbc.example/storm"),
+		e("BBC", "Budget passes vote", "https://bbc.example/budget"),
+		e("NPR", "Coastal towns flooded", "https://npr.example/storm"),
+	})
+	sum := &countingSummarizer{groups: [][]int{{0, 1, 2}}}
+	s, _ := newTestSummaries(sum, 10)
+	if got := s.Match(context.Background(), stories); len(got) != 3 {
+		t.Errorf("got %d stories, want 3 (the group names BBC twice)", len(got))
+	}
+}
+
+func TestMatchIgnoresGroupsAcrossTopics(t *testing.T) {
+	e := func(source, category, title, link string) dedup.Entry {
+		return dedup.Entry{Source: source, Category: category, Trusted: true, Item: feed.Item{Title: title, Link: link}}
+	}
+	stories := dedup.Group([]dedup.Entry{
+		e("BBC", "world", "Chip export ban announced", "https://bbc.example/chips"),
+		e("Verge", "tech", "New limits on chip exports", "https://verge.example/chips"),
+	})
+	sum := &countingSummarizer{groups: [][]int{{0, 1}}}
+	s, _ := newTestSummaries(sum, 10)
+	if got := s.Match(context.Background(), stories); len(got) != 2 {
+		t.Errorf("got %d stories, want 2: merging would take the story out of one topic", len(got))
 	}
 }
 

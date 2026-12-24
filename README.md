@@ -74,7 +74,7 @@ The brief and detail endpoints are written by Claude Haiku (`claude-haiku-5-5`) 
 
 - Topic briefs are written after each refresh when they are missing or a day old, so opening the app doesn't wait on Claude. Stories that leave the digest are dropped from a brief's `story_ids`. If a new brief can't be written, the previous one is served; a topic with no brief at all gets an `error` field instead.
 - A story's detail is written on first request and kept until any of its reports change.
-- After each refresh, one Claude call groups stories that report the same event under different headlines, using each story's lead title and snippet. Merged stories list every report and count each trusted outlet toward `confirmed_by`. If the call fails, the digest is served unmatched.
+- After each refresh, one Claude call groups stories that report the same event under different headlines, using each story's lead title and snippet. Merged stories list every report and count each trusted outlet toward `confirmed_by`. A group is ignored if it spans topics or names one source twice. If the call fails or the daily limit is reached, the digest is served unmatched. With about 75 stories, the prompt is roughly 22,000 characters.
 - At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, detail answers 429. If Claude fails or declines, detail answers 502 and nothing is cached. Each call has a 45-second limit.
 
 ## Sample output

@@ -240,3 +240,11 @@ func TestFakeMatch(t *testing.T) {
 		t.Errorf("Fake.Match = %v, %v; want no groups", groups, err)
 	}
 }
+
+func TestMatchCutOffReply(t *testing.T) {
+	srv, _ := fakeAPI(t, http.StatusOK, "max_tokens", `{"groups":[[1,`)
+	_, err := client(srv).Match(context.Background(), headlines)
+	if err == nil || !strings.Contains(err.Error(), "cut off") {
+		t.Errorf("error = %v, want a cut-off reply error", err)
+	}
+}

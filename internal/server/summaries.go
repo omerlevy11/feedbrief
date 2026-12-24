@@ -252,13 +252,18 @@ func liveIDs(stories []dedup.Story) map[string]bool {
 // across outlets move up. It counts toward the daily limit. If the call
 // can't be made or fails, it logs why and returns stories unchanged, since
 // unmatched stories are still a correct digest.
+//
+// The groups come from a model reading untrusted headlines, so a group is
+// skipped when it spans categories (the merged story would leave a topic)
+// or names one source twice (an outlet doesn't report one event as two
+// stories, and this stops a "group everything" answer).
 func (s *Summaries) Match(ctx context.Context, stories []dedup.Story) []dedup.Story {
 	if len(stories) < 2 {
 		return stories
 	}
 	leads := make([]summarize.Report, len(stories))
 	for i, st := range stories {
-		leads[i] = summarize.Report{Source: st.Source, Title: st.Title, Summary: st.Summary, URL: st.URL}
+		leads[i] = leadOf(st)
 	}
 
 	s.mu.Lock()
@@ -275,12 +280,12 @@ func (s *Summaries) Match(ctx context.Context, stories []dedup.Story) []dedup.St
 		return stories
 	}
 
-	ids := make([][]string, len(groups))
-	for i, g := range groups {
-		for _, n := range g {
-			if n >= 0 && n < len(stories) {
-				ids[i] = append(ids[i], stories[n].ID)
-			}
+	var ids [][]string
+	for _, g := range groups {
+		if group, ok := plausibleGroup(stories, g); ok {
+			ids = append(ids, group)
+		} else {
+			s.logf("summary: match: skipped group %v", g)
 		}
 	}
 	merged := dedup.Merge(stories, ids)
@@ -288,9 +293,33 @@ func (s *Summaries) Match(ctx context.Context, stories []dedup.Story) []dedup.St
 	return merged
 }
 
+// plausibleGroup returns the IDs of the stories at indexes g, or false if g
+// has an index out of range, spans categories, or names a source twice.
+func plausibleGroup(stories []dedup.Story, g []int) ([]string, bool) {
+	ids := make([]string, 0, len(g))
+	sources := make(map[string]bool, len(g))
+	for _, n := range g {
+		if n < 0 || n >= len(stories) {
+			return nil, false
+		}
+		st := stories[n]
+		if sources[st.Source] || !strings.EqualFold(st.Category, stories[g[0]].Category) {
+			return nil, false
+		}
+		sources[st.Source] = true
+		ids = append(ids, st.ID)
+	}
+	return ids, true
+}
+
+// leadOf is a story's own report.
+func leadOf(st dedup.Story) summarize.Report {
+	return summarize.Report{Source: st.Source, Title: st.Title, Summary: st.Summary, URL: st.URL}
+}
+
 // reportsOf lists a story's reports, lead first.
 func reportsOf(st dedup.Story) []summarize.Report {
-	out := []summarize.Report{{Source: st.Source, Title: st.Title, Summary: st.Summary, URL: st.URL}}
+	out := []summarize.Report{leadOf(st)}
 	for _, r := range st.AlsoReportedBy {
 		out = append(out, summarize.Report{Source: r.Source, Title: r.Title, Summary: r.Summary, URL: r.URL})
 	}
