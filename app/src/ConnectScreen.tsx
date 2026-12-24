@@ -1,8 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ApiError } from './api';
 import { errorMessage } from './messages';
+import { colors, fonts } from './theme';
 import { parseServerUrl, type Settings } from './settings';
 
 type Props = {
@@ -48,42 +50,70 @@ export function ConnectScreen({ check, onConnected }: Props) {
 
   return (
     <View style={styles.container}>
+      <View style={styles.brand}>
+        <View style={styles.mark}>
+          <Ionicons name="newspaper" size={30} color={colors.onAccent} />
+        </View>
+        <Text style={styles.wordmark}>feedbrief</Text>
+        <Text style={styles.tagline}>Your daily news, checked across outlets.</Text>
+      </View>
       <Text style={styles.title}>Connect to your server</Text>
-      <TextInput
-        accessibilityLabel="Server address"
-        placeholder="feedbrief.onrender.com"
-        placeholderTextColor="#999"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        value={address}
-        onChangeText={setAddress}
-        style={styles.input}
-      />
-      <TextInput
-        accessibilityLabel="Token"
-        placeholder="Token"
-        placeholderTextColor="#999"
-        autoCapitalize="none"
-        autoCorrect={false}
-        secureTextEntry
-        value={token}
-        onChangeText={setToken}
-        style={styles.input}
-      />
+      <View style={styles.field}>
+        <Ionicons name="globe-outline" size={18} color={colors.muted} />
+        <TextInput
+          accessibilityLabel="Server address"
+          placeholder="feedbrief.onrender.com"
+          placeholderTextColor={colors.muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          value={address}
+          onChangeText={setAddress}
+          style={styles.input}
+        />
+      </View>
+      <View style={styles.field}>
+        <Ionicons name="key-outline" size={18} color={colors.muted} />
+        <TextInput
+          accessibilityLabel="Token"
+          placeholder="Token"
+          placeholderTextColor={colors.muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+          value={token}
+          onChangeText={setToken}
+          style={styles.input}
+        />
+      </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable accessibilityRole="button" onPress={connect} disabled={busy} style={styles.button}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Connect</Text>}
+      <Pressable accessibilityRole="button" onPress={connect} disabled={busy} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+        {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.buttonText}>Connect</Text>}
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: '#fff' },
-  title: { fontSize: 22, fontWeight: '600', marginBottom: 8 },
-  input: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, fontSize: 16 },
-  error: { color: '#b00020' },
-  button: { backgroundColor: '#1a1a1a', borderRadius: 8, padding: 14, alignItems: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  container: { flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colors.bg },
+  brand: { alignItems: 'center', gap: 8, marginBottom: 32 },
+  mark: { width: 64, height: 64, borderRadius: 18, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  wordmark: { color: colors.text, fontFamily: fonts.headlineBold, fontSize: 38, lineHeight: 44, marginTop: 6 },
+  tagline: { color: colors.muted, fontFamily: fonts.body, fontSize: 15 },
+  title: { color: colors.text, fontFamily: fonts.bold, fontSize: 18, marginBottom: 4 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+  },
+  input: { flex: 1, color: colors.text, fontFamily: fonts.body, fontSize: 16, paddingVertical: 14 },
+  error: { color: colors.error, fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
+  button: { backgroundColor: colors.accent, borderRadius: 14, paddingVertical: 15, alignItems: 'center', marginTop: 4 },
+  buttonText: { color: colors.onAccent, fontFamily: fonts.bold, fontSize: 16 },
+  pressed: { opacity: 0.8 },
 });
