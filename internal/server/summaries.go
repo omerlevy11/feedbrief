@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/omerlevy11/feedbrief/internal/dedup"
+	"github.com/omerlevy11/feedbrief/internal/digest"
 	"github.com/omerlevy11/feedbrief/internal/summarize"
 )
 
@@ -244,6 +245,47 @@ func liveIDs(stories []dedup.Story) map[string]bool {
 		live[st.ID] = true
 	}
 	return live
+}
+
+// Match asks the summarizer which stories report the same event, merges
+// them (see dedup.Merge) and ranks the result again, so stories confirmed
+// across outlets move up. It counts toward the daily limit. If the call
+// can't be made or fails, it logs why and returns stories unchanged, since
+// unmatched stories are still a correct digest.
+func (s *Summaries) Match(ctx context.Context, stories []dedup.Story) []dedup.Story {
+	if len(stories) < 2 {
+		return stories
+	}
+	leads := make([]summarize.Report, len(stories))
+	for i, st := range stories {
+		leads[i] = summarize.Report{Source: st.Source, Title: st.Title, Summary: st.Summary, URL: st.URL}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	callCtx, cancel, err := s.begin(ctx)
+	if err != nil {
+		s.logf("summary: match skipped: %v", err)
+		return stories
+	}
+	defer cancel()
+	groups, err := s.summarizer.Match(callCtx, leads)
+	if err != nil {
+		s.logf("summary: match: %v", err)
+		return stories
+	}
+
+	ids := make([][]string, len(groups))
+	for i, g := range groups {
+		for _, n := range g {
+			if n >= 0 && n < len(stories) {
+				ids[i] = append(ids[i], stories[n].ID)
+			}
+		}
+	}
+	merged := dedup.Merge(stories, ids)
+	digest.Sort(merged)
+	return merged
 }
 
 // reportsOf lists a story's reports, lead first.

@@ -39,7 +39,9 @@ GET /v1/stories/{id}, GET /v1/topics, and GET /healthz without auth.
 
 Summaries (GET /v1/brief?topics=a,b and GET /v1/stories/{id}/detail) are
 written by Claude Haiku and need ANTHROPIC_API_KEY; without it they answer
-503. Briefs are written after each refresh when missing or a day old. At most
+503. After each refresh, Claude also groups the same event reported under
+different headlines, so it counts as confirmed by each outlet. Briefs are
+written after each refresh when missing or a day old. At most
 -max-summaries Claude calls are made per day (UTC).
 `
 )
@@ -79,9 +81,6 @@ func serve(ctx context.Context, args []string, stderr io.Writer, e env) int {
 	logger := log.New(stderr, programName+" serve: ", log.LstdFlags)
 
 	store := &server.Store{}
-	runPipeline := func(ctx context.Context) pipeline.Result {
-		return pipeline.Run(ctx, cfg, e.now(), opts.since, fetch.Options{Workers: opts.workers, Timeout: opts.timeout})
-	}
 	var sums *server.Summaries
 	if key := e.getenv(apiKeyEnv); key != "" {
 		// Only the key and base URL read here are used, not the SDK's own
@@ -95,6 +94,15 @@ func serve(ctx context.Context, args []string, stderr io.Writer, e env) int {
 		logger.Printf("summaries on: %s, at most %d calls a day", summarize.DefaultModel, opts.maxSummaries)
 	} else {
 		logger.Printf("summaries are off; set %s to turn them on", apiKeyEnv)
+	}
+
+	runPipeline := func(ctx context.Context) pipeline.Result {
+		res := pipeline.Run(ctx, cfg, e.now(), opts.since, fetch.Options{Workers: opts.workers, Timeout: opts.timeout})
+		if sums != nil {
+			// Group the same event reported under different headlines.
+			res.Stories = sums.Match(ctx, res.Stories)
+		}
+		return res
 	}
 
 	ctx, cancel := context.WithCancel(ctx)

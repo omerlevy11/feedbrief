@@ -209,12 +209,17 @@ func TestServeSummariesWithClaude(t *testing.T) {
 			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
 		}
 		var req struct {
-			Model string `json:"model"`
+			Model        string `json:"model"`
+			OutputConfig struct {
+				Format json.RawMessage `json:"format"`
+			} `json:"output_config"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		mu.Lock()
-		models = append(models, req.Model)
-		mu.Unlock()
+		if len(req.OutputConfig.Format) == 0 { // a summary, not a match request
+			mu.Lock()
+			models = append(models, req.Model)
+			mu.Unlock()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"m",
 			"content":[{"type":"text","text":"A quake hit Japan, BBC reports."}],
@@ -258,5 +263,63 @@ func TestServeSummariesWithClaude(t *testing.T) {
 	}
 	if models[0] != "claude-haiku-5-5" {
 		t.Errorf("model = %q, want claude-haiku-5-5", models[0])
+	}
+}
+
+func TestServeMatchesStoriesWithClaude(t *testing.T) {
+	cfg := standardFeeds(t)
+	digestLen := func(addr string) int {
+		code, body := getReady(t, addr, "/v1/digest", "s3cret")
+		var d struct {
+			Stories []json.RawMessage `json:"stories"`
+		}
+		if code != http.StatusOK || json.Unmarshal(body, &d) != nil {
+			t.Fatalf("GET /v1/digest = %d %s", code, body)
+		}
+		return len(d.Stories)
+	}
+
+	plainAddr, _, stopPlain := startServe(t, []string{"--config", cfg, "--timeout", "200ms"}, serveEnv("s3cret"))
+	unmatched := digestLen(plainAddr)
+	stopPlain()
+	if unmatched < 2 {
+		t.Fatalf("fixture digest has %d stories, need at least 2", unmatched)
+	}
+
+	var mu sync.Mutex
+	matchCalls := 0
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			OutputConfig struct {
+				Format json.RawMessage `json:"format"`
+			} `json:"output_config"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		text := "A summary."
+		if len(req.OutputConfig.Format) > 0 {
+			mu.Lock()
+			matchCalls++
+			mu.Unlock()
+			text = `{"groups":[[1,2]]}`
+		}
+		reply, _ := json.Marshal(map[string]any{
+			"id": "msg_1", "type": "message", "role": "assistant", "model": "m",
+			"content":     []map[string]any{{"type": "text", "text": text}},
+			"stop_reason": "end_turn", "usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(reply)
+	}))
+	defer api.Close()
+
+	e := serveEnvWith(map[string]string{"FEEDBRIEF_TOKEN": "s3cret", "ANTHROPIC_API_KEY": "test-key", "ANTHROPIC_BASE_URL": api.URL})
+	addr, stderr, _ := startServe(t, []string{"--config", cfg, "--timeout", "200ms"}, e)
+	if got := digestLen(addr); got != unmatched-1 {
+		t.Errorf("digest has %d stories with matching, want %d (stories 1 and 2 merged); stderr:\n%s", got, unmatched-1, stderr())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if matchCalls == 0 {
+		t.Error("no match request reached the API")
 	}
 }
