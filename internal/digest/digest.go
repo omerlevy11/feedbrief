@@ -103,6 +103,7 @@ type JSONStory struct {
 	Category       *string   `json:"category"`
 	PublishedAt    *string   `json:"published_at"`
 	Summary        string    `json:"summary"`
+	ImageURL       *string   `json:"image_url"`
 	AlsoReportedBy []JSONRef `json:"also_reported_by"`
 	ConfirmedBy    int       `json:"confirmed_by"`
 }
@@ -141,6 +142,9 @@ func ToJSON(s dedup.Story) JSONStory {
 	}
 	if s.Category != "" {
 		out.Category = &s.Category
+	}
+	if s.Image != "" {
+		out.ImageURL = &s.Image
 	}
 	if s.Published != nil {
 		ts := s.Published.UTC().Format(time.RFC3339)
