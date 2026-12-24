@@ -54,7 +54,7 @@ func TestSampleConfigCoversTopics(t *testing.T) {
 	for _, f := range cfg.Feeds {
 		have[f.Category] = true
 	}
-	for _, topic := range []string{"world", "tech", "business", "science", "health", "sport", "entertainment"} {
+	for _, topic := range []string{"world", "tech", "business", "science", "health", "sport", "entertainment", "cybersecurity", "travel"} {
 		if !have[topic] {
 			t.Errorf("sample config has no %q feed", topic)
 		}

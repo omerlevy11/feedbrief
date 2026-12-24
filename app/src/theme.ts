@@ -36,6 +36,9 @@ const looks: Record<string, Look> = {
   sport: { color: '#F0C75E', icon: 'football-outline' },
   health: { color: '#E58FC5', icon: 'medkit-outline' },
   entertainment: { color: '#C59BF0', icon: 'film-outline' },
+  israel: { color: '#4FB3D9', icon: 'flag-outline' },
+  cybersecurity: { color: '#F08A5D', icon: 'shield-half-outline' },
+  travel: { color: '#B5D86A', icon: 'airplane-outline' },
 };
 
 const otherLook: Look = { color: '#9AA6B8', icon: 'newspaper-outline' };
