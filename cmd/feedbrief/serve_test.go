@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -342,5 +344,47 @@ func TestServeMatchesStoriesWithClaude(t *testing.T) {
 	defer mu.Unlock()
 	if matchCalls == 0 {
 		t.Error("no match request reached the API")
+	}
+}
+
+func TestServeWebDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<title>feedbrief app</title>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addr, _, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms", "--web-dir", dir}, serveEnv("s3cret"))
+
+	r, err := http.Get("http://" + addr + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+	if r.StatusCode != http.StatusOK || !strings.Contains(string(body), "feedbrief app") {
+		t.Errorf("GET / = %d %q, want the web app", r.StatusCode, body)
+	}
+	if code, _ := getReady(t, addr, "/v1/topics", "s3cret"); code != http.StatusOK {
+		t.Errorf("GET /v1/topics with token = %d, want 200", code)
+	}
+}
+
+func TestServeWithoutWebDirHasNoPageAtRoot(t *testing.T) {
+	addr, _, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms"}, serveEnv("s3cret"))
+
+	r, err := http.Get("http://" + addr + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Body.Close()
+	if r.StatusCode != http.StatusNotFound {
+		t.Errorf("GET / without --web-dir = %d, want 404", r.StatusCode)
+	}
+}
+
+func TestServeWebDirMustExist(t *testing.T) {
+	var errOut bytes.Buffer
+	code := run(context.Background(), []string{"serve", "--config", standardFeeds(t), "--web-dir", filepath.Join(t.TempDir(), "nope")}, io.Discard, &errOut, serveEnv("s3cret"))
+	if code != exitUsage || !strings.Contains(errOut.String(), "web-dir") {
+		t.Errorf("code = %d, stderr = %q; want a usage error naming -web-dir", code, errOut.String())
 	}
 }
