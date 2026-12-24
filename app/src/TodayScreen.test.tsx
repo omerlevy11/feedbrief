@@ -12,6 +12,7 @@ function story(over: Partial<Story>): Story {
     category: 'world',
     publishedAt: null,
     summary: '',
+    imageUrl: null,
     alsoReportedBy: [],
     confirmedBy: 1,
     ...over,
@@ -116,4 +117,22 @@ test('asks only for the chosen topics and opens the picker', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: 'Topics' }));
   expect(onOpenTopics).toHaveBeenCalled();
+});
+
+test('leads with the top story and shows feed pictures', async () => {
+  const withPictures: Digest = {
+    ...digest,
+    stories: [
+      story({ id: 'a', title: 'Quake hits coast', category: 'world', imageUrl: 'https://img.example/a.jpg' }),
+      story({ id: 'b', title: 'New chip announced', category: 'tech', imageUrl: 'https://img.example/b.jpg' }),
+      story({ id: 'c', title: 'Ceasefire talks', category: 'world' }),
+    ],
+  };
+  await render(<TodayScreen client={client(async () => withPictures)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+
+  expect(await screen.findByTestId('lead-picture')).toHaveProp('source', { uri: 'https://img.example/a.jpg' });
+  expect(screen.getByTestId('picture-b')).toHaveProp('source', { uri: 'https://img.example/b.jpg' });
+  expect(screen.queryByTestId('picture-c')).toBeNull();
+  // The lead isn't listed twice.
+  expect(screen.getAllByText('Quake hits coast')).toHaveLength(1);
 });

@@ -98,3 +98,17 @@ test('a network failure becomes an ApiError of kind network', async () => {
 
   expect((err as ApiError).kind).toBe('network');
 });
+
+test('stories carry the feed picture, or null when there is none', async () => {
+  const { fetchFn } = fakeFetch(200, {
+    updated_at: 'x',
+    failed_feeds: [],
+    stories: [{ ...story, image_url: 'https://ichef.example/1.jpg' }, story],
+  });
+  const client = createClient({ baseUrl: 'https://h', token: 't', fetch: fetchFn });
+
+  const { stories } = await client.getDigest();
+
+  expect(stories[0].imageUrl).toBe('https://ichef.example/1.jpg');
+  expect(stories[1].imageUrl).toBeNull();
+});
