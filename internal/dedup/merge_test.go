@@ -147,3 +147,14 @@ func TestMergeAggregatorDoesNotConfirm(t *testing.T) {
 		t.Errorf("got %+v, want the HN report listed but not counted", merged[0])
 	}
 }
+
+func TestMergeTakesAnImageWhenTheLeadHasNone(t *testing.T) {
+	a := Story{ID: "a", Title: "A", URL: "https://a.example/1", Source: "A", Published: at("2026-12-17T08:00:00Z")}
+	b := Story{ID: "b", Title: "B", URL: "https://b.example/1", Source: "B", Published: at("2026-12-17T09:00:00Z"), Image: "https://img.example/b.jpg"}
+
+	merged := Merge([]Story{a, b}, [][]string{{"a", "b"}})
+
+	if len(merged) != 1 || merged[0].ID != "a" || merged[0].Image != "https://img.example/b.jpg" {
+		t.Errorf("merged = %+v, want lead a with b's image", merged)
+	}
+}

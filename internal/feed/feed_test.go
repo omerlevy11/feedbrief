@@ -243,3 +243,35 @@ func TestParseRejectsRawControlCharacters(t *testing.T) {
 		t.Fatal("Parse() error = nil, want an XML error for a raw ESC byte")
 	}
 }
+
+func TestParseMediaImages(t *testing.T) {
+	const doc = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+  <item><title>Thumbnail</title><link>https://x.example/a</link>
+    <media:thumbnail width="240" height="135" url="https://img.example/a-240.jpg"/></item>
+  <item><title>Widest content</title><link>https://x.example/b</link>
+    <media:content width="140" url="https://img.example/b-140.jpg"/>
+    <media:content width="460" url="https://img.example/b-460.jpg"/></item>
+  <item><title>Not an image</title><link>https://x.example/c</link>
+    <media:content medium="video" url="https://img.example/c.mp4"/></item>
+  <item><title>Plain http</title><link>https://x.example/d</link>
+    <media:thumbnail url="http://img.example/d.jpg"/></item>
+  <item><title>Script</title><link>https://x.example/e</link>
+    <media:thumbnail url="javascript:alert(1)"/></item>
+  <item><title>None</title><link>https://x.example/f</link></item>
+</channel></rss>`
+	items, err := Parse(strings.NewReader(doc), feedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://img.example/a-240.jpg", "https://img.example/b-460.jpg", "", "", "", ""}
+	if len(items) != len(want) {
+		t.Fatalf("got %d items, want %d", len(items), len(want))
+	}
+	for i, w := range want {
+		if items[i].Image != w {
+			t.Errorf("item %d (%s) image = %q, want %q", i, items[i].Title, items[i].Image, w)
+		}
+	}
+}

@@ -197,7 +197,7 @@ func TestJSONContract(t *testing.T) {
 		t.Fatalf("got %d lines, want one object per story (3)", len(lines))
 	}
 
-	wantKeys := []string{"also_reported_by", "category", "confirmed_by", "id", "published_at", "source", "summary", "title", "url"}
+	wantKeys := []string{"also_reported_by", "category", "confirmed_by", "id", "image_url", "published_at", "source", "summary", "title", "url"}
 	for i, line := range lines {
 		var obj map[string]any
 		if err := json.Unmarshal([]byte(line), &obj); err != nil {
@@ -216,7 +216,7 @@ func TestJSONContract(t *testing.T) {
 				t.Errorf("line %d %s = %#v, want string", i, k, obj[k])
 			}
 		}
-		for _, k := range []string{"category", "published_at"} {
+		for _, k := range []string{"category", "published_at", "image_url"} {
 			if v := obj[k]; v != nil {
 				if _, ok := v.(string); !ok {
 					t.Errorf("line %d %s = %#v, want string or null", i, k, v)
@@ -252,6 +252,9 @@ func TestJSONContract(t *testing.T) {
 	var undated map[string]any
 	if err := json.Unmarshal([]byte(lines[1]), &undated); err != nil {
 		t.Fatal(err)
+	}
+	if undated["image_url"] != nil {
+		t.Errorf("story without a picture has image_url %#v, want null", undated["image_url"])
 	}
 	if undated["category"] != nil || undated["published_at"] != nil {
 		t.Errorf("undated story category/published_at = %#v/%#v, want null/null", undated["category"], undated["published_at"])
@@ -294,5 +297,12 @@ func TestSortRanksConfirmedStoriesFirst(t *testing.T) {
 	want := []string{"old triple", "new double", "undated double", "new single", "untrusted"}
 	if got := titles(stories); !reflect.DeepEqual(got, want) {
 		t.Errorf("Sort() = %v, want %v", got, want)
+	}
+}
+
+func TestToJSONImage(t *testing.T) {
+	got := ToJSON(dedup.Story{ID: "x", Image: "https://img.example/x.jpg"})
+	if got.ImageURL == nil || *got.ImageURL != "https://img.example/x.jpg" {
+		t.Errorf("ImageURL = %v, want the story image", got.ImageURL)
 	}
 }

@@ -58,13 +58,16 @@ type Entry struct {
 
 // Story is one deduplicated story.
 type Story struct {
-	ID             string
-	Title          string
-	URL            string
-	Source         string
-	Category       string
-	Published      *time.Time
-	Summary        string
+	ID        string
+	Title     string
+	URL       string
+	Source    string
+	Category  string
+	Published *time.Time
+	Summary   string
+	// Image is a picture from the lead report's feed, or from another
+	// report when the lead has none; empty if no report has one.
+	Image          string
 	AlsoReportedBy []Ref
 	// ConfirmedBy is the number of independent trusted outlets that reported
 	// the story; see the package comment.
@@ -178,6 +181,12 @@ func buildStory(ms []member) Story {
 		Category:  lead.entry.Category,
 		Published: lead.entry.Item.Published,
 		Summary:   lead.entry.Item.Summary,
+	}
+	for _, m := range ms {
+		if m.entry.Item.Image != "" {
+			s.Image = m.entry.Item.Image
+			break
+		}
 	}
 
 	s.trustedHosts = outlets(ms)
