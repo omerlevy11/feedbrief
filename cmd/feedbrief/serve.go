@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/omerlevy11/feedbrief/internal/config"
@@ -55,6 +56,7 @@ type serveOptions struct {
 	timeout    time.Duration
 
 	maxSummaries int
+	webDir       string
 }
 
 // serve runs the HTTP API until ctx is cancelled and returns the exit code.
@@ -122,10 +124,15 @@ func serve(ctx context.Context, args []string, stderr io.Writer, e env) int {
 		<-loopDone
 	}()
 
+	handler := server.Handler(store, token, sums)
+	if opts.webDir != "" {
+		handler = server.WithWeb(handler, os.DirFS(opts.webDir))
+		logger.Printf("serving the web app from %s", opts.webDir)
+	}
 	srv := &http.Server{
 		ErrorLog:          logger,
 		Addr:              opts.addr,
-		Handler:           server.Handler(store, token, sums),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      2 * time.Minute, // a brief can take several Claude calls
@@ -160,6 +167,7 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 	fs.DurationVar(&opts.since, "since", defaultWindow, "serve stories published within this duration")
 	fs.IntVar(&opts.workers, "workers", fetch.DefaultWorkers, "maximum feeds fetched at once")
 	fs.DurationVar(&opts.timeout, "timeout", fetch.DefaultTimeout, "timeout for each feed")
+	fs.StringVar(&opts.webDir, "web-dir", "", "serve the app's web build from this directory at /")
 	fs.IntVar(&opts.maxSummaries, "max-summaries", defaultMaxSummaries, "most Claude calls per day (UTC); cached answers do not count")
 	fs.Usage = func() {
 		warnf(fs.Output(), "Usage of %s serve:\n  %s serve [flags]\n%s\nFlags:\n", programName, programName, serveHelp)
@@ -183,6 +191,8 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 		problem = "-timeout must be positive"
 	case opts.maxSummaries < 1:
 		problem = "-max-summaries must be at least 1"
+	case opts.webDir != "" && !isDir(opts.webDir):
+		problem = fmt.Sprintf("-web-dir %q is not a directory", opts.webDir)
 	}
 	if problem != "" {
 		warnf(stderr, "%s serve: %s\n", programName, problem)
@@ -198,4 +208,9 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 		opts.configPath = path
 	}
 	return opts, nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }

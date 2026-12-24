@@ -52,6 +52,7 @@ export function ConnectScreen({ check, onConnected }: Props) {
       <TextInput
         accessibilityLabel="Server address"
         placeholder="feedbrief.onrender.com"
+        placeholderTextColor="#999"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
@@ -62,6 +63,7 @@ export function ConnectScreen({ check, onConnected }: Props) {
       <TextInput
         accessibilityLabel="Token"
         placeholder="Token"
+        placeholderTextColor="#999"
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry

@@ -79,7 +79,7 @@ The brief and detail endpoints are written by Claude Haiku (`claude-haiku-5-5`) 
 
 ### Deploy on Render
 
-The repo has a `Dockerfile` and a `render.yaml` Blueprint for one free Render web service in Frankfurt. In the Render dashboard, choose New > Blueprint, pick this repository, and paste your Anthropic API key when asked. Render generates `FEEDBRIEF_TOKEN`; copy it from the service's Environment page into the app. Every push to `main` redeploys.
+The repo has a `Dockerfile` and a `render.yaml` Blueprint for one free Render web service in Frankfurt. In the Render dashboard, choose New > Blueprint, pick this repository, and paste your Anthropic API key when asked. Render generates `FEEDBRIEF_TOKEN`; copy it from the service's Environment page into the app. Every push to `main` redeploys. The image includes the app's web build, so the service's address opens the app in a browser; sign in there with the same address and token.
 
 The image uses `examples/config.json` as its feed list. To change the feeds, edit that file or point the Dockerfile at another one.
 
@@ -90,14 +90,17 @@ What the free plan means for feedbrief:
 
 ## App
 
-`app/` holds the Expo (React Native, TypeScript) app for Android, iPhone and the web, which reads the server's API. It is a starting skeleton for now.
+`app/` holds the Expo (React Native, TypeScript) app for Android, iPhone and the web. It signs in with the server address and token, then shows Today (ranked headlines by topic), a story screen with links to every outlet that reported it, and a topic picker.
 
 ```sh
 cd app
 npm ci
 npm test && npm run typecheck && npm run lint
-npx expo start   # open in Expo Go on a phone
+npx expo start                  # open in Expo Go on a phone
+npx expo export --platform web  # web build in app/dist
 ```
+
+`feedbrief serve --web-dir app/dist` serves the web build at `/`, next to the API, so a phone browser can use it at the server's address. `/v1/` and `/healthz` always go to the API, and the API still needs the token.
 
 ## Sample output
 
