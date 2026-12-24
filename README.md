@@ -47,6 +47,25 @@ Feeds that fail (network errors, timeouts, bad status, malformed XML, responses 
 
 Stories without a date are kept and listed last, since their age is unknown.
 
+## Server
+
+`feedbrief serve` runs the same digest as a small read-only HTTP API, for the mobile app and website. It fetches the feeds at start and then every `--refresh` (default `1h`); requests read the latest result, and if every feed fails, the previous digest is kept.
+
+```sh
+export FEEDBRIEF_TOKEN="$(openssl rand -hex 32)"   # clients send this as a Bearer token
+feedbrief serve --config examples/config.json --addr 127.0.0.1:8080
+curl -H "Authorization: Bearer $FEEDBRIEF_TOKEN" "http://127.0.0.1:8080/v1/digest?topics=world,tech"
+```
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /v1/digest?topics=a,b` | `{"updated_at", "failed_feeds", "stories"}`; `topics` is optional and keeps only those categories |
+| `GET /v1/stories/{id}` | one story, or 404 |
+| `GET /v1/topics` | `{"topics": [{"name", "stories"}]}`, sorted by name |
+| `GET /healthz` | `ok`, no token needed |
+
+Stories use the same fields as the JSON output below. The token comes from the `FEEDBRIEF_TOKEN` environment variable rather than a flag, so it doesn't show up in the process list. `serve` also takes `--config`, `--since`, `--workers` and `--timeout`, as above; the default `--addr` only accepts local connections.
+
 ## Sample output
 
 A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:50 UTC printed 82 stories. Excerpt:
