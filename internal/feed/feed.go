@@ -19,8 +19,10 @@ import (
 	"github.com/omerlevy11/feedbrief/internal/sanitize"
 )
 
-// SummaryMaxRunes is the longest summary Parse returns, in characters.
-const SummaryMaxRunes = 280
+// SummaryMaxRunes is the longest summary Parse returns, in characters. It
+// fits a full feed snippet (Guardian's run to about 800) but stops a feed
+// that puts a whole article in its description.
+const SummaryMaxRunes = 1200
 
 const untitled = "(untitled)"
 

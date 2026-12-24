@@ -147,6 +147,22 @@ func TestWriteTextUsesLocation(t *testing.T) {
 	}
 }
 
+func TestWriteTextShortensLongSummaries(t *testing.T) {
+	st := sample()[:1]
+	st[0].Summary = strings.Repeat("word ", 100)
+	var buf bytes.Buffer
+
+	if err := WriteText(&buf, st, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, line := range strings.Split(buf.String(), "\n") {
+		if strings.HasPrefix(line, "  word") && len([]rune(strings.TrimSpace(line))) > TextSummaryMaxRunes {
+			t.Errorf("text summary has %d characters, want at most %d", len([]rune(strings.TrimSpace(line))), TextSummaryMaxRunes)
+		}
+	}
+}
+
 func TestWriteTextEmpty(t *testing.T) {
 	var buf bytes.Buffer
 

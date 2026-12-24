@@ -153,7 +153,7 @@ func TestParseUnsupportedCharset(t *testing.T) {
 }
 
 func TestParseTruncatesLongSummary(t *testing.T) {
-	long := strings.Repeat("word ", 200)
+	long := strings.Repeat("word ", 400)
 	in := `<rss version="2.0"><channel><item><title>T</title><link>https://x.example/</link><description>` + long + `</description></item></channel></rss>`
 
 	got, err := Parse(strings.NewReader(in), feedURL)
@@ -166,6 +166,21 @@ func TestParseTruncatesLongSummary(t *testing.T) {
 	}
 	if !strings.HasSuffix(got[0].Summary, "\u2026") {
 		t.Errorf("summary %q should end with an ellipsis", got[0].Summary)
+	}
+}
+
+func TestParseKeepsAParagraphLongSummary(t *testing.T) {
+	// Guardian snippets run to about 800 characters; all of it is kept.
+	para := strings.TrimSpace(strings.Repeat("Officials said the talks would resume next week. ", 16))
+	in := `<rss version="2.0"><channel><item><title>T</title><link>https://x.example/</link><description>` + para + `</description></item></channel></rss>`
+
+	got, err := Parse(strings.NewReader(in), feedURL)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	if got[0].Summary != para {
+		t.Errorf("summary was cut to %d of %d characters", len([]rune(got[0].Summary)), len([]rune(para)))
 	}
 }
 
