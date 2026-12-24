@@ -1,0 +1,101 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import { ApiError, type Client, type Digest, type Story } from './api';
+import { TodayScreen } from './TodayScreen';
+
+function story(over: Partial<Story>): Story {
+  return {
+    id: 'id',
+    title: 'Title',
+    url: 'https://example.com/1',
+    source: 'BBC World',
+    category: 'world',
+    publishedAt: null,
+    summary: '',
+    alsoReportedBy: [],
+    confirmedBy: 1,
+    ...over,
+  };
+}
+
+function client(getDigest: () => Promise<Digest>): Client {
+  return {
+    getDigest: jest.fn(getDigest),
+    getStory: jest.fn(),
+    getTopics: jest.fn(),
+  } as unknown as Client;
+}
+
+const digest: Digest = {
+  updatedAt: '2026-12-24T11:00:00Z',
+  failedFeeds: [],
+  stories: [
+    story({ id: 'a', title: 'Quake hits coast', category: 'world', confirmedBy: 3 }),
+    story({ id: 'b', title: 'New chip announced', category: 'tech', source: 'BBC Technology' }),
+    story({ id: 'c', title: 'Ceasefire talks', category: 'world', source: 'NPR World' }),
+    story({ id: 'd', title: 'Odd one', category: null, source: 'Hacker News' }),
+  ],
+};
+
+test('groups headlines by topic in the order the server ranked them', async () => {
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} />);
+
+  expect(await screen.findByText('Quake hits coast')).toBeOnTheScreen();
+  const headers = screen.getAllByRole('header').map((h) => h.props.children);
+  expect(headers).toEqual(['World', 'Tech', 'Other']);
+  expect(screen.getByText('Confirmed by 3 outlets')).toBeOnTheScreen();
+  expect(screen.queryAllByText(/Confirmed by 1/)).toHaveLength(0);
+});
+
+test('opens a story when its headline is pressed', async () => {
+  const onOpenStory = jest.fn();
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} />);
+
+  await fireEvent.press(await screen.findByText('New chip announced'));
+
+  expect(onOpenStory).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }));
+});
+
+test('names feeds that failed', async () => {
+  await render(
+    <TodayScreen
+      client={client(async () => ({ ...digest, failedFeeds: ['NPR World'] }))}
+      onOpenStory={jest.fn()}
+      onDisconnect={jest.fn()}
+    />,
+  );
+
+  expect(await screen.findByText(/Couldn't fetch: NPR World/)).toBeOnTheScreen();
+});
+
+test('shows a message and retries after a failure', async () => {
+  let calls = 0;
+  const c = client(async () => {
+    calls++;
+    if (calls === 1) throw new ApiError('not_ready', 'the first refresh has not finished yet', 503);
+    return digest;
+  });
+  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} />);
+
+  expect(await screen.findByText(/just woke up/)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByText('Quake hits coast')).toBeOnTheScreen();
+});
+
+test('offers to disconnect when the token is wrong', async () => {
+  const onDisconnect = jest.fn();
+  await render(
+    <TodayScreen
+      client={client(async () => {
+        throw new ApiError('unauthorized', 'unauthorized', 401);
+      })}
+      onOpenStory={jest.fn()}
+      onDisconnect={onDisconnect}
+    />,
+  );
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Disconnect' }));
+
+  expect(onDisconnect).toHaveBeenCalled();
+});

@@ -10,6 +10,20 @@ jest.mock('./src/settings', () => ({
   clearSettings: jest.fn(async () => {}),
 }));
 
+jest.mock('./src/api', () => {
+  const actual = jest.requireActual('./src/api');
+  return {
+    ...actual,
+    createClient: () => ({
+      getDigest: async () => {
+        throw new actual.ApiError('unauthorized', 'unauthorized', 401);
+      },
+      getStory: jest.fn(),
+      getTopics: jest.fn(),
+    }),
+  };
+});
+
 const loadSettings = settings.loadSettings as jest.Mock;
 
 test('asks to connect when nothing is saved', async () => {
@@ -18,11 +32,11 @@ test('asks to connect when nothing is saved', async () => {
   expect(await screen.findByText('Connect to your server')).toBeOnTheScreen();
 });
 
-test('shows the saved server and can disconnect', async () => {
-  loadSettings.mockResolvedValue({ serverUrl: 'https://h.example.com', token: 't' });
+test('shows Today for the saved server, and disconnecting goes back to connect', async () => {
+  loadSettings.mockResolvedValue({ serverUrl: 'https://h.example.com', token: 'wrong' });
   await render(<App />);
 
-  expect(await screen.findByText('Connected to https://h.example.com')).toBeOnTheScreen();
+  expect(await screen.findByText(/token is wrong/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: 'Disconnect' }));
 
   expect(settings.clearSettings).toHaveBeenCalled();
