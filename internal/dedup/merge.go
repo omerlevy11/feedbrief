@@ -103,6 +103,9 @@ func combine(group []Story) Story {
 		for _, h := range s.trustedHosts {
 			hosts[h] = true
 		}
+		if out.Image == "" {
+			out.Image = s.Image
+		}
 	}
 	out.trustedHosts = sortedKeys(hosts)
 	out.ConfirmedBy = len(out.trustedHosts)

@@ -32,6 +32,9 @@ type Item struct {
 	// Published is nil when the feed gives no date or one that cannot be
 	// parsed. Otherwise it is in UTC.
 	Published *time.Time
+	// Image is the feed's picture for the item (Media RSS thumbnail or
+	// content), or empty. Only https URLs are kept.
+	Image string
 }
 
 // document holds the parts of either format that feedbrief uses. The root
@@ -50,6 +53,36 @@ type rssItem struct {
 	Content     string  `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
 	PubDate     string  `xml:"pubDate"`
 	DCDate      string  `xml:"http://purl.org/dc/elements/1.1/ date"`
+	Thumbnails  []media `xml:"http://search.yahoo.com/mrss/ thumbnail"`
+	Media       []media `xml:"http://search.yahoo.com/mrss/ content"`
+}
+
+// media is a Media RSS (mrss) thumbnail or content element.
+type media struct {
+	URL    string `xml:"url,attr"`
+	Width  int    `xml:"width,attr"`
+	Medium string `xml:"medium,attr"`
+	Type   string `xml:"type,attr"`
+}
+
+// pickImage returns the widest https image among the item's media, or "".
+func pickImage(base *url.URL, groups ...[]media) string {
+	best, bestWidth := "", -1
+	for _, g := range groups {
+		for _, m := range g {
+			if (m.Medium != "" && m.Medium != "image") || (m.Type != "" && !strings.HasPrefix(m.Type, "image/")) {
+				continue
+			}
+			u, ok := resolveLink(base, m.URL)
+			if !ok || !strings.HasPrefix(u, "https://") {
+				continue
+			}
+			if m.Width > bestWidth {
+				best, bestWidth = u, m.Width
+			}
+		}
+	}
+	return best
 }
 
 type rssGUID struct {
@@ -104,11 +137,11 @@ func Parse(r io.Reader, feedURL string) ([]Item, error) {
 			if strings.TrimSpace(link) == "" && !strings.EqualFold(strings.TrimSpace(it.GUID.IsPermaLink), "false") {
 				link = it.GUID.Value
 			}
-			items = appendItem(items, base, it.Title, link, firstNonEmpty(it.Description, it.Content), firstNonEmpty(it.PubDate, it.DCDate))
+			items = appendItem(items, base, it.Title, link, firstNonEmpty(it.Description, it.Content), firstNonEmpty(it.PubDate, it.DCDate), pickImage(base, it.Thumbnails, it.Media))
 		}
 	case "feed":
 		for _, e := range doc.Entries {
-			items = appendItem(items, base, e.Title, atomAlternate(e.Links), firstNonEmpty(e.Summary, e.Content), firstNonEmpty(e.Published, e.Updated))
+			items = appendItem(items, base, e.Title, atomAlternate(e.Links), firstNonEmpty(e.Summary, e.Content), firstNonEmpty(e.Published, e.Updated), "")
 		}
 	default:
 		return nil, fmt.Errorf("unsupported feed format: root element <%s>", doc.XMLName.Local)
@@ -116,7 +149,7 @@ func Parse(r io.Reader, feedURL string) ([]Item, error) {
 	return items, nil
 }
 
-func appendItem(items []Item, base *url.URL, title, link, summary, date string) []Item {
+func appendItem(items []Item, base *url.URL, title, link, summary, date, image string) []Item {
 	resolved, ok := resolveLink(base, link)
 	if !ok {
 		return items
@@ -130,6 +163,7 @@ func appendItem(items []Item, base *url.URL, title, link, summary, date string) 
 		Link:      resolved,
 		Summary:   sanitize.Truncate(sanitize.Text(summary), SummaryMaxRunes),
 		Published: parseDate(date),
+		Image:     image,
 	})
 }
 

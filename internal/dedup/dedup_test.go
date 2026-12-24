@@ -306,3 +306,21 @@ func TestGroupConfirmedBy(t *testing.T) {
 		})
 	}
 }
+
+func TestGroupImageComesFromLeadOrAnotherReport(t *testing.T) {
+	withImage := func(e Entry, img string) Entry { e.Item.Image = img; return e }
+	stories := Group([]Entry{
+		withImage(entry("A", "Quake strikes coastal city overnight", "https://a.example/q", at("2026-12-17T08:00:00Z")), ""),
+		withImage(entry("B", "Quake strikes coastal city overnight", "https://b.example/q", at("2026-12-17T09:00:00Z")), "https://img.example/b.jpg"),
+		withImage(entry("C", "Markets close higher after rate news", "https://c.example/m", at("2026-12-17T07:00:00Z")), "https://img.example/c.jpg"),
+	})
+	if len(stories) != 2 {
+		t.Fatalf("got %d stories, want 2", len(stories))
+	}
+	for _, s := range stories {
+		want := map[string]string{"A": "https://img.example/b.jpg", "C": "https://img.example/c.jpg"}[s.Source]
+		if s.Image != want {
+			t.Errorf("%s story image = %q, want %q", s.Source, s.Image, want)
+		}
+	}
+}
