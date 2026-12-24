@@ -3,6 +3,8 @@
 // browser version.
 import * as SecureStore from 'expo-secure-store';
 
+import { parseTopics } from './topicsFormat';
+
 export { parseServerUrl } from './serverUrl';
 
 export type Settings = { serverUrl: string; token: string };
@@ -26,4 +28,15 @@ export async function saveSettings(s: Settings): Promise<void> {
 export async function clearSettings(): Promise<void> {
   await SecureStore.deleteItemAsync(URL_KEY);
   await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+
+const TOPICS_KEY = 'feedbrief.topics';
+
+// loadTopics returns the topics chosen in the picker; empty means all.
+export async function loadTopics(): Promise<string[]> {
+  return parseTopics(await SecureStore.getItemAsync(TOPICS_KEY));
+}
+
+export async function saveTopics(topics: string[]): Promise<void> {
+  await SecureStore.setItemAsync(TOPICS_KEY, JSON.stringify(topics));
 }
