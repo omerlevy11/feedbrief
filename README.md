@@ -62,9 +62,19 @@ curl -H "Authorization: Bearer $FEEDBRIEF_TOKEN" "http://127.0.0.1:8080/v1/diges
 | `GET /v1/digest?topics=a,b` | `{"updated_at", "failed_feeds", "stories"}`; `topics` is optional and keeps only those categories |
 | `GET /v1/stories/{id}` | one story, or 404 |
 | `GET /v1/topics` | `{"topics": [{"name", "stories"}]}`, sorted by name |
+| `GET /v1/brief?topics=a,b` | `{"topics": [{"name", "brief", "generated_at", "story_ids"}]}`: a few sentences per topic from its top 5 stories |
+| `GET /v1/stories/{id}/detail` | `{"id", "detail", "generated_at", "reports": [{"source", "title", "summary", "url"}]}`: a longer summary of one story from all its reports |
 | `GET /healthz` | `ok`, no token needed |
 
 Stories use the same fields as the JSON output below. The token comes from the `FEEDBRIEF_TOKEN` environment variable rather than a flag, so it doesn't show up in the process list. `serve` also takes `--config`, `--since`, `--workers` and `--timeout`, as above; the default `--addr` only accepts local connections.
+
+### Summaries
+
+The brief and detail endpoints are written by Claude (`--model`, default `claude-haiku-5-5`) from the titles and feed snippets feedbrief already has; articles are never fetched. They need `ANTHROPIC_API_KEY` in the environment and answer 503 without it.
+
+- A topic's brief is kept for `--brief-every` (default `24h`), so it is a daily brief, not a live one.
+- A story's detail is written on first request and kept until another outlet's report joins the story.
+- At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, the endpoints answer 429. If Claude fails or declines, they answer 502 and nothing is cached.
 
 ## Sample output
 

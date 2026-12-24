@@ -14,14 +14,21 @@ import (
 	"github.com/omerlevy11/feedbrief/internal/fetch"
 	"github.com/omerlevy11/feedbrief/internal/pipeline"
 	"github.com/omerlevy11/feedbrief/internal/server"
+	"github.com/omerlevy11/feedbrief/internal/summarize"
+
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
 const (
-	tokenEnv       = "FEEDBRIEF_TOKEN"
-	defaultAddr    = "127.0.0.1:8080"
-	defaultRefresh = time.Hour
-	shutdownGrace  = 5 * time.Second
-	serveHelp      = `
+	tokenEnv            = "FEEDBRIEF_TOKEN"
+	apiKeyEnv           = "ANTHROPIC_API_KEY" //nolint:gosec // G101: an environment variable name, not a credential
+	baseURLEnv          = "ANTHROPIC_BASE_URL"
+	defaultAddr         = "127.0.0.1:8080"
+	defaultRefresh      = time.Hour
+	defaultMaxSummaries = 200
+	defaultBriefEvery   = 24 * time.Hour
+	shutdownGrace       = 5 * time.Second
+	serveHelp           = `
 Serves the digest over a read-only HTTP API. The feeds are fetched at start
 and then every -refresh interval; requests read the latest result.
 
@@ -29,6 +36,10 @@ Every /v1 request needs "Authorization: Bearer <token>", where the token is
 read from the FEEDBRIEF_TOKEN environment variable (not a flag, so it stays
 out of the process list). Endpoints: GET /v1/digest?topics=a,b,
 GET /v1/stories/{id}, GET /v1/topics, and GET /healthz without auth.
+
+Summaries (GET /v1/brief?topics=a,b and GET /v1/stories/{id}/detail) are
+written by Claude and need ANTHROPIC_API_KEY; without it they answer 503.
+At most -max-summaries Claude calls are made per day (UTC).
 `
 )
 
@@ -39,6 +50,10 @@ type serveOptions struct {
 	since      time.Duration
 	workers    int
 	timeout    time.Duration
+
+	model        string
+	maxSummaries int
+	briefEvery   time.Duration
 }
 
 // serve runs the HTTP API until ctx is cancelled and returns the exit code.
@@ -69,16 +84,38 @@ func serve(ctx context.Context, args []string, stderr io.Writer, e env) int {
 		return pipeline.Run(ctx, cfg, e.now(), opts.since, fetch.Options{Workers: opts.workers, Timeout: opts.timeout})
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go server.RefreshLoop(ctx, store, runPipeline, opts.refresh, e.now, logger.Printf)
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		server.RefreshLoop(ctx, store, runPipeline, opts.refresh, e.now, logger.Printf)
+	}()
+	// Stop the refresh loop and wait for it, so nothing logs after serve
+	// returns.
+	defer func() {
+		cancel()
+		<-loopDone
+	}()
+
+	var sums *server.Summaries
+	if key := e.getenv(apiKeyEnv); key != "" {
+		clientOpts := []option.RequestOption{option.WithAPIKey(key)}
+		if base := e.getenv(baseURLEnv); base != "" {
+			clientOpts = append(clientOpts, option.WithBaseURL(base))
+		}
+		sums = server.NewSummaries(summarize.NewClaude(opts.model, clientOpts...), opts.maxSummaries, opts.briefEvery, e.now)
+		sums.Logf = logger.Printf
+		logger.Printf("summaries on: %s, at most %d calls a day", opts.model, opts.maxSummaries)
+	} else {
+		logger.Printf("summaries are off; set %s to turn them on", apiKeyEnv)
+	}
 
 	srv := &http.Server{
 		ErrorLog:          logger,
 		Addr:              opts.addr,
-		Handler:           server.Handler(store, token),
+		Handler:           server.Handler(store, token, sums),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      2 * time.Minute, // a brief can take several Claude calls
 		IdleTimeout:       2 * time.Minute,
 	}
 	errc := make(chan error, 1)
@@ -110,6 +147,9 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 	fs.DurationVar(&opts.since, "since", defaultWindow, "serve stories published within this duration")
 	fs.IntVar(&opts.workers, "workers", fetch.DefaultWorkers, "maximum feeds fetched at once")
 	fs.DurationVar(&opts.timeout, "timeout", fetch.DefaultTimeout, "timeout for each feed")
+	fs.StringVar(&opts.model, "model", summarize.DefaultModel, "Claude model that writes the summaries")
+	fs.IntVar(&opts.maxSummaries, "max-summaries", defaultMaxSummaries, "most Claude calls per day (UTC); cached answers do not count")
+	fs.DurationVar(&opts.briefEvery, "brief-every", defaultBriefEvery, "how long a topic brief is kept before it is written again")
 	fs.Usage = func() {
 		warnf(fs.Output(), "Usage of %s serve:\n  %s serve [flags]\n%s\nFlags:\n", programName, programName, serveHelp)
 		fs.PrintDefaults()
@@ -130,6 +170,12 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 		problem = "-workers must be at least 1"
 	case opts.timeout <= 0:
 		problem = "-timeout must be positive"
+	case opts.maxSummaries < 1:
+		problem = "-max-summaries must be at least 1"
+	case opts.briefEvery <= 0:
+		problem = "-brief-every must be positive"
+	case opts.model == "":
+		problem = "-model must not be empty"
 	}
 	if problem != "" {
 		warnf(stderr, "%s serve: %s\n", programName, problem)

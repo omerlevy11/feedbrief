@@ -61,7 +61,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {
 }
 
 func TestAuthRequired(t *testing.T) {
-	h := Handler(sampleStore(), token)
+	h := Handler(sampleStore(), token, nil)
 	for _, path := range []string{"/v1/digest", "/v1/stories/quake", "/v1/topics"} {
 		for name, auth := range map[string]string{
 			"missing":     "",
@@ -77,14 +77,14 @@ func TestAuthRequired(t *testing.T) {
 }
 
 func TestHealthNeedsNoAuth(t *testing.T) {
-	rec := get(t, Handler(sampleStore(), token), "/healthz", "")
+	rec := get(t, Handler(sampleStore(), token, nil), "/healthz", "")
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want 200", rec.Code)
 	}
 }
 
 func TestDigest(t *testing.T) {
-	rec := get(t, Handler(sampleStore(), token), "/v1/digest", "Bearer "+token)
+	rec := get(t, Handler(sampleStore(), token, nil), "/v1/digest", "Bearer "+token)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
@@ -107,7 +107,7 @@ func TestDigest(t *testing.T) {
 }
 
 func TestDigestFiltersTopics(t *testing.T) {
-	rec := get(t, Handler(sampleStore(), token), "/v1/digest?topics=tech,%20Science", "Bearer "+token)
+	rec := get(t, Handler(sampleStore(), token, nil), "/v1/digest?topics=tech,%20Science", "Bearer "+token)
 
 	var body struct {
 		Stories []map[string]any `json:"stories"`
@@ -119,14 +119,14 @@ func TestDigestFiltersTopics(t *testing.T) {
 }
 
 func TestDigestBeforeFirstRefresh(t *testing.T) {
-	rec := get(t, Handler(&Store{}, token), "/v1/digest", "Bearer "+token)
+	rec := get(t, Handler(&Store{}, token, nil), "/v1/digest", "Bearer "+token)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503 before the first refresh", rec.Code)
 	}
 }
 
 func TestStory(t *testing.T) {
-	h := Handler(sampleStore(), token)
+	h := Handler(sampleStore(), token, nil)
 
 	rec := get(t, h, "/v1/stories/chips", "Bearer "+token)
 	if rec.Code != http.StatusOK {
@@ -144,7 +144,7 @@ func TestStory(t *testing.T) {
 }
 
 func TestTopics(t *testing.T) {
-	rec := get(t, Handler(sampleStore(), token), "/v1/topics", "Bearer "+token)
+	rec := get(t, Handler(sampleStore(), token, nil), "/v1/topics", "Bearer "+token)
 
 	var body struct {
 		Topics []struct {
@@ -162,7 +162,7 @@ func TestOnlyGET(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/digest", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
-	Handler(sampleStore(), token).ServeHTTP(rec, req)
+	Handler(sampleStore(), token, nil).ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST status = %d, want 405", rec.Code)
 	}

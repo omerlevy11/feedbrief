@@ -4,22 +4,86 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 func serveEnv(token string) env {
+	return serveEnvWith(map[string]string{"FEEDBRIEF_TOKEN": token})
+}
+
+func serveEnvWith(vars map[string]string) env {
 	e := testEnv
-	e.getenv = func(key string) string {
-		if key == "FEEDBRIEF_TOKEN" {
-			return token
-		}
-		return ""
-	}
+	e.getenv = func(key string) string { return vars[key] }
 	return e
+}
+
+// startServe runs serve in the background and waits until /healthz answers. stop cancels it and returns the exit code.
+func startServe(t *testing.T, args []string, e env) (addr string, stderr func() string, stop func() int) {
+	t.Helper()
+	addr = freeAddr(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	var out, errOut bytes.Buffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, append(append([]string{"serve"}, args...), "--addr", addr), &out, &errOut, e)
+	}()
+	var once sync.Once
+	var code int
+	stop = func() int {
+		once.Do(func() {
+			cancel()
+			select {
+			case code = <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("serve did not stop after the context was cancelled")
+			}
+		})
+		return code
+	}
+	t.Cleanup(func() { stop() })
+
+	client := &http.Client{Timeout: time.Second}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		r, err := client.Get("http://" + addr + "/healthz")
+		if err == nil {
+			_ = r.Body.Close()
+			return addr, func() string { stop(); return errOut.String() }, stop
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	stop()
+	t.Fatalf("server never came up; stderr:\n%s", errOut.String())
+	return "", nil, nil
+}
+
+// getReady polls path until the first refresh has finished (no more 503
+// "first refresh" answers) and returns the final response.
+func getReady(t *testing.T, addr, path, token string) (int, []byte) {
+	t.Helper()
+	client := &http.Client{Timeout: 5 * time.Second}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		req, _ := http.NewRequest(http.MethodGet, "http://"+addr+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		r, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		if !strings.Contains(string(body), "first refresh") || time.Now().After(deadline) {
+			return r.StatusCode, body
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func freeAddr(t *testing.T) string {
@@ -58,6 +122,8 @@ func TestServeUsageErrors(t *testing.T) {
 		"bad config file":  {"serve", "--config", "/does/not/exist.json"},
 		"zero workers":     {"serve", "--workers", "0"},
 		"negative timeout": {"serve", "--timeout", "-1s"},
+		"zero summaries":   {"serve", "--max-summaries", "0"},
+		"zero brief-every": {"serve", "--brief-every", "0s"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -121,5 +187,56 @@ func TestServeEndToEnd(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("serve did not stop after the context was cancelled")
+	}
+}
+
+func TestServeSummariesOffWithoutKey(t *testing.T) {
+	addr, stderr, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms"}, serveEnv("s3cret"))
+
+	code, body := getReady(t, addr, "/v1/brief", "s3cret")
+	if code != http.StatusServiceUnavailable || !strings.Contains(string(body), "summaries are off") {
+		t.Errorf("GET /v1/brief = %d %s, want 503 summaries are off", code, body)
+	}
+	if !strings.Contains(stderr(), "ANTHROPIC_API_KEY") {
+		t.Errorf("stderr should say how to turn summaries on:\n%s", stderr())
+	}
+}
+
+func TestServeSummariesWithClaude(t *testing.T) {
+	var mu sync.Mutex
+	var models []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-key" {
+			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
+		}
+		var req struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		models = append(models, req.Model)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"m",
+			"content":[{"type":"text","text":"A quake hit Japan, BBC reports."}],
+			"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer api.Close()
+
+	e := serveEnvWith(map[string]string{
+		"FEEDBRIEF_TOKEN":    "s3cret",
+		"ANTHROPIC_API_KEY":  "test-key",
+		"ANTHROPIC_BASE_URL": api.URL,
+	})
+	addr, stderr, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms", "--model", "claude-test-model"}, e)
+
+	code, body := getReady(t, addr, "/v1/brief", "s3cret")
+	if code != http.StatusOK || !strings.Contains(string(body), "A quake hit Japan, BBC reports.") {
+		t.Fatalf("GET /v1/brief = %d %s, want 200 with the model's text; stderr:\n%s", code, body, stderr())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(models) == 0 || models[0] != "claude-test-model" {
+		t.Errorf("models sent = %v, want claude-test-model", models)
 	}
 }

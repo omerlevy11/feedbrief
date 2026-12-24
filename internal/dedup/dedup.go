@@ -67,10 +67,14 @@ type Story struct {
 	ConfirmedBy int
 }
 
-// Ref is another report of the same story.
+// Ref is another report of the same story. Title and Summary are that
+// report's own text, kept for summaries; the JSON output carries only
+// Source and URL.
 type Ref struct {
-	Source string
-	URL    string
+	Source  string
+	Title   string
+	Summary string
+	URL     string
 }
 
 type member struct {
@@ -179,7 +183,12 @@ func buildStory(ms []member) Story {
 			continue // the same feed listing the same link twice
 		}
 		seen[k] = true
-		s.AlsoReportedBy = append(s.AlsoReportedBy, Ref{Source: m.entry.Source, URL: m.entry.Item.Link})
+		s.AlsoReportedBy = append(s.AlsoReportedBy, Ref{
+			Source:  m.entry.Source,
+			Title:   m.entry.Item.Title,
+			Summary: m.entry.Item.Summary,
+			URL:     m.entry.Item.Link,
+		})
 	}
 	return s
 }
