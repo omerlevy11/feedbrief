@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import App from './App';
+import { ApiError } from './src/api';
 import * as settings from './src/settings';
 
 jest.mock('./src/settings', () => ({
@@ -10,18 +11,14 @@ jest.mock('./src/settings', () => ({
   clearSettings: jest.fn(async () => {}),
 }));
 
-jest.mock('./src/api', () => {
-  const actual = jest.requireActual('./src/api');
-  return {
-    ...actual,
-    createClient: () => ({
-      getDigest: async () => {
-        throw new actual.ApiError('unauthorized', 'unauthorized', 401);
-      },
-      getStory: jest.fn(),
-      getTopics: jest.fn(),
-    }),
-  };
+const mockGetDigest = jest.fn();
+jest.mock('./src/api', () => ({
+  ...jest.requireActual('./src/api'),
+  createClient: () => ({ getDigest: mockGetDigest, getStory: jest.fn(), getTopics: jest.fn() }),
+}));
+
+beforeEach(() => {
+  mockGetDigest.mockReset();
 });
 
 const loadSettings = settings.loadSettings as jest.Mock;
@@ -34,6 +31,7 @@ test('asks to connect when nothing is saved', async () => {
 
 test('shows Today for the saved server, and disconnecting goes back to connect', async () => {
   loadSettings.mockResolvedValue({ serverUrl: 'https://h.example.com', token: 'wrong' });
+  mockGetDigest.mockRejectedValue(new ApiError('unauthorized', 'unauthorized', 401));
   await render(<App />);
 
   expect(await screen.findByText(/token is wrong/)).toBeOnTheScreen();
@@ -41,4 +39,32 @@ test('shows Today for the saved server, and disconnecting goes back to connect',
 
   expect(settings.clearSettings).toHaveBeenCalled();
   expect(await screen.findByText('Connect to your server')).toBeOnTheScreen();
+});
+
+test('opens a story from Today and goes back', async () => {
+  loadSettings.mockResolvedValue({ serverUrl: 'https://h.example.com', token: 't' });
+  mockGetDigest.mockResolvedValue({
+    updatedAt: '2026-12-24T11:00:00Z',
+    failedFeeds: [],
+    stories: [
+      {
+        id: 'a',
+        title: 'Quake hits coast',
+        url: 'https://www.bbc.co.uk/news/1',
+        source: 'BBC World',
+        category: 'world',
+        publishedAt: null,
+        summary: 'A strong earthquake struck.',
+        alsoReportedBy: [],
+        confirmedBy: 1,
+      },
+    ],
+  });
+  await render(<App />);
+
+  await fireEvent.press(await screen.findByText('Quake hits coast'));
+  expect(await screen.findByText('A strong earthquake struck.')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(await screen.findByText('Today')).toBeOnTheScreen();
 });
