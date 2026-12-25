@@ -39,7 +39,7 @@ const digest: Digest = {
 };
 
 test('groups headlines by topic in the order the server ranked them', async () => {
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
 
   expect(await screen.findByText('Quake hits coast')).toBeOnTheScreen();
   const headers = screen.getAllByRole('header').map((h) => h.props.children);
@@ -50,7 +50,7 @@ test('groups headlines by topic in the order the server ranked them', async () =
 
 test('opens a story when its headline is pressed', async () => {
   const onOpenStory = jest.fn();
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
 
   await fireEvent.press(await screen.findByText('New chip announced'));
 
@@ -65,6 +65,7 @@ test('names feeds that failed', async () => {
       onDisconnect={jest.fn()}
       topics={[]}
       onOpenTopics={jest.fn()}
+      onOpenSearch={jest.fn()}
     />,
   );
 
@@ -78,7 +79,7 @@ test('shows a message and retries after a failure', async () => {
     if (calls === 1) throw new ApiError('not_ready', 'the first refresh has not finished yet', 503);
     return digest;
   });
-  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
 
   expect(await screen.findByText(/just woke up/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -97,6 +98,7 @@ test('offers to disconnect when the token is wrong', async () => {
       onDisconnect={onDisconnect}
       topics={[]}
       onOpenTopics={jest.fn()}
+      onOpenSearch={jest.fn()}
     />,
   );
 
@@ -109,7 +111,7 @@ test('asks only for the chosen topics and opens the picker', async () => {
   const c = client(async () => digest);
   const onOpenTopics = jest.fn();
   await render(
-    <TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={['world']} onOpenTopics={onOpenTopics} />,
+    <TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={['world']} onOpenTopics={onOpenTopics} onOpenSearch={jest.fn()} />,
   );
 
   await screen.findByText('Quake hits coast');
@@ -128,11 +130,22 @@ test('leads with the top story and shows feed pictures', async () => {
       story({ id: 'c', title: 'Ceasefire talks', category: 'world' }),
     ],
   };
-  await render(<TodayScreen client={client(async () => withPictures)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => withPictures)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
 
   expect(await screen.findByTestId('lead-picture')).toHaveProp('source', { uri: 'https://img.example/a.jpg' });
   expect(screen.getByTestId('picture-b')).toHaveProp('source', { uri: 'https://img.example/b.jpg' });
   expect(screen.queryByTestId('picture-c')).toBeNull();
   // The lead isn't listed twice.
   expect(screen.getAllByText('Quake hits coast')).toHaveLength(1);
+});
+
+test('opens search from the header', async () => {
+  const onOpenSearch = jest.fn();
+  await render(
+    <TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={onOpenSearch} />,
+  );
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Search' }));
+
+  expect(onOpenSearch).toHaveBeenCalled();
 });

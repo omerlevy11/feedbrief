@@ -7,6 +7,7 @@ import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 
 import { createClient, type Story } from './src/api';
 import { ConnectScreen } from './src/ConnectScreen';
+import { SearchScreen } from './src/SearchScreen';
 import { StoryScreen } from './src/StoryScreen';
 import { TodayScreen } from './src/TodayScreen';
 import { TopicsScreen } from './src/TopicsScreen';
@@ -23,6 +24,7 @@ export default function App() {
   const [story, setStory] = useState<Story | null>(null);
   const [topics, setTopics] = useState<string[]>([]);
   const [pickingTopics, setPickingTopics] = useState(false);
+  const [searching, setSearching] = useState(false);
   // Until the fonts load (or fail to, and the system fonts stand in).
   const [fontsLoaded, fontError] = useFonts({
     Newsreader_400Regular,
@@ -43,16 +45,21 @@ export default function App() {
     loadSettings().then(setSettings, () => setSettings(null));
   }, []);
 
-  // Android's back button closes an open story or the topic picker.
+  // Android's back button closes an open story, then search or the topic
+  // picker.
   useEffect(() => {
-    if (!story && !pickingTopics) return;
+    if (!story && !pickingTopics && !searching) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setStory(null);
-      setPickingTopics(false);
+      if (story) {
+        setStory(null);
+      } else {
+        setPickingTopics(false);
+        setSearching(false);
+      }
       return true;
     });
     return () => sub.remove();
-  }, [story, pickingTopics]);
+  }, [story, pickingTopics, searching]);
 
   function changeTopics(t: string[]) {
     setTopics(t);
@@ -67,6 +74,7 @@ export default function App() {
   async function disconnect() {
     await clearSettings();
     setStory(null);
+    setSearching(false);
     setSettings(null);
   }
 
@@ -76,9 +84,9 @@ export default function App() {
   } else if (settings === null) {
     body = <ConnectScreen check={check} onConnected={connected} />;
   } else if (client) {
-    // Today stays mounted under an open story or the picker, so going back
-    // doesn't fetch the digest again.
-    const covered = story !== null || pickingTopics;
+    // Today and search stay mounted under an open story or the picker, so
+    // going back doesn't fetch again or lose the search.
+    const covered = story !== null || pickingTopics || searching;
     body = (
       <>
         <View style={covered ? styles.hidden : styles.container}>
@@ -88,8 +96,14 @@ export default function App() {
             onDisconnect={disconnect}
             topics={topics}
             onOpenTopics={() => setPickingTopics(true)}
+            onOpenSearch={() => setSearching(true)}
           />
         </View>
+        {searching ? (
+          <View style={story ? styles.hidden : styles.container}>
+            <SearchScreen client={client} onOpenStory={setStory} onBack={() => setSearching(false)} />
+          </View>
+        ) : null}
         {story ? <StoryScreen story={story} onBack={() => setStory(null)} /> : null}
         {pickingTopics ? (
           <TopicsScreen client={client} selected={topics} onChange={changeTopics} onDone={() => setPickingTopics(false)} />
