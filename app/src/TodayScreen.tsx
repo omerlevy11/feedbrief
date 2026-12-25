@@ -18,6 +18,7 @@ type Props = {
   // The chosen topics; empty means all.
   topics: string[];
   onOpenTopics: () => void;
+  onOpenSearch: () => void;
 };
 
 type Section = { title: string; data: Story[] };
@@ -39,7 +40,7 @@ export function groupByTopic(stories: Story[]): Section[] {
   return [...list.filter((s) => s.title !== OTHER), ...list.filter((s) => s.title === OTHER)];
 }
 
-export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics }: Props) {
+export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics, onOpenSearch }: Props) {
   const [digest, setDigest] = useState<Digest | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -152,10 +153,15 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
                 <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
                 <Text style={styles.title}>Today</Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Topics" onPress={onOpenTopics} hitSlop={8} style={styles.topicsButton}>
-                <Ionicons name="options-outline" size={18} color={colors.text} />
-                <Text style={styles.topicsText}>Topics</Text>
-              </Pressable>
+              <View style={styles.headerButtons}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={onOpenSearch} hitSlop={8} style={styles.searchButton}>
+                  <Ionicons name="search" size={18} color={colors.text} />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Topics" onPress={onOpenTopics} hitSlop={8} style={styles.topicsButton}>
+                  <Ionicons name="options-outline" size={18} color={colors.text} />
+                  <Text style={styles.topicsText}>Topics</Text>
+                </Pressable>
+              </View>
             </View>
             <View style={styles.status}>
               <Ionicons name="time-outline" size={14} color={colors.muted} />
@@ -288,6 +294,8 @@ const styles = StyleSheet.create({
   headerText: { gap: 2 },
   date: { color: colors.muted, fontFamily: fonts.medium, fontSize: 14 },
   title: { color: colors.text, fontFamily: fonts.headlineBold, fontSize: 40, lineHeight: 46 },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  searchButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   topicsButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -296,7 +304,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingVertical: 8,
     paddingHorizontal: 14,
-    marginBottom: 6,
   },
   topicsText: { color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingTop: 6 },
