@@ -3,6 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, type Client, type Digest, type Story } from './api';
+import { newSince } from './history';
 import { errorMessage } from './messages';
 import { Picture } from './Picture';
 import { PULL_TRIGGER } from './pull';
@@ -19,9 +20,20 @@ type Props = {
   topics: string[];
   onOpenTopics: () => void;
   onOpenSearch: () => void;
+  marks?: Marks;
 };
 
 type Section = { title: string; data: Story[] };
+
+// Marks are what Today shows about earlier visits.
+export type Marks = {
+  // Ids shown on earlier visits, or null on the first visit.
+  seenBefore: string[] | null;
+  // Ids of stories already opened; shown dimmed.
+  read: Set<string>;
+  // Called with every story id once the digest loads.
+  onShown: (ids: string[]) => void;
+};
 
 const OTHER = 'Other';
 
@@ -40,7 +52,7 @@ export function groupByTopic(stories: Story[]): Section[] {
   return [...list.filter((s) => s.title !== OTHER), ...list.filter((s) => s.title === OTHER)];
 }
 
-export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics, onOpenSearch }: Props) {
+export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics, onOpenSearch, marks }: Props) {
   const [digest, setDigest] = useState<Digest | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -49,6 +61,12 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
 
   // Bumped to fetch again (pull to refresh, Try again).
   const [attempt, setAttempt] = useState(0);
+
+  // A ref, so a new marks object doesn't fetch again.
+  const onShown = useRef(marks?.onShown);
+  useEffect(() => {
+    onShown.current = marks?.onShown;
+  });
 
   // A string, so a new array with the same topics doesn't fetch again.
   const topicKey = topics.join(',');
@@ -62,6 +80,7 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
           if (!current) return;
           setDigest(d);
           setError(null);
+          onShown.current?.(d.stories.map((s) => s.id));
         },
         (e: unknown) => {
           if (current) setError(e);
@@ -123,6 +142,10 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
       else next.add(title);
       return next;
     });
+  const read = marks?.read ?? new Set<string>();
+  const fresh = newSince(marks?.seenBefore ?? null, digest.stories.map((s) => s.id));
+  const isNew = (s: Story) => fresh.has(s.id) && !read.has(s.id);
+  const newCount = digest.stories.filter(isNew).length;
   const updated = new Date(digest.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   // The website has no RefreshControl, so it shows its own indicator.
@@ -167,6 +190,12 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
               <Ionicons name="time-outline" size={14} color={colors.muted} />
               <Text style={styles.statusText}>Updated {updated}</Text>
             </View>
+            {newCount ? (
+              <View style={styles.status}>
+                <Ionicons name="sparkles-outline" size={14} color={colors.accent} />
+                <Text style={[styles.statusText, styles.newText]}>{newCount} new since your last visit</Text>
+              </View>
+            ) : null}
             {error ? <Text style={styles.banner}>{errorMessage(error)}</Text> : null}
             {digest.failedFeeds.length ? (
               <View style={styles.status}>
@@ -174,7 +203,7 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
                 <Text style={styles.statusText}>Couldn&apos;t fetch: {digest.failedFeeds.join(', ')}</Text>
               </View>
             ) : null}
-            {lead ? <LeadStory story={lead} onPress={() => onOpenStory(lead)} /> : null}
+            {lead ? <LeadStory story={lead} isNew={isNew(lead)} read={read.has(lead.id)} onPress={() => onOpenStory(lead)} /> : null}
           </View>
         }
         renderSectionHeader={({ section }) => {
@@ -191,7 +220,13 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
           );
         }}
         renderItem={({ item, index, section }) => (
-          <StoryRow story={item} last={index === section.data.length - 1} onPress={() => onOpenStory(item)} />
+          <StoryRow
+            story={item}
+            last={index === section.data.length - 1}
+            isNew={isNew(item)}
+            read={read.has(item.id)}
+            onPress={() => onOpenStory(item)}
+          />
         )}
         ListEmptyComponent={lead ? undefined : <Text style={styles.empty}>No stories right now. Pull down to check again.</Text>}
         renderSectionFooter={({ section }) =>
@@ -215,10 +250,11 @@ function SeeAll({ title, total, open, onPress }: { title: string; total: number;
   );
 }
 
-function Meta({ story }: { story: Story }) {
+function Meta({ story, isNew }: { story: Story; isNew: boolean }) {
   const ago = timeAgo(story.publishedAt);
   return (
     <View style={styles.meta}>
+      {isNew ? <Text style={styles.newBadge}>New</Text> : null}
       <Text style={styles.source}>{story.source}</Text>
       {ago ? <Text style={styles.ago}>{ago}</Text> : null}
     </View>
@@ -235,10 +271,12 @@ export function Confirmed({ count }: { count: number }) {
   );
 }
 
-function LeadStory({ story, onPress }: { story: Story; onPress: () => void }) {
+type ItemProps = { story: Story; isNew: boolean; read: boolean; onPress: () => void };
+
+function LeadStory({ story, isNew, read, onPress }: ItemProps) {
   const look = topicLook(story.category);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.lead, pressed && styles.pressed]}>
+    <Pressable testID={`lead-${story.id}`} onPress={onPress} style={({ pressed }) => [styles.lead, read && styles.read, pressed && styles.pressed]}>
       {story.imageUrl ? (
         <Picture testID="lead-picture" uri={story.imageUrl} style={styles.leadImage} />
       ) : (
@@ -259,19 +297,23 @@ function LeadStory({ story, onPress }: { story: Story; onPress: () => void }) {
             {story.summary}
           </Text>
         ) : null}
-        <Meta story={story} />
+        <Meta story={story} isNew={isNew} />
         <Confirmed count={story.confirmedBy} />
       </View>
     </Pressable>
   );
 }
 
-function StoryRow({ story, last, onPress }: { story: Story; last: boolean; onPress: () => void }) {
+function StoryRow({ story, last, isNew, read, onPress }: ItemProps & { last: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, !last && styles.rowDivider, pressed && styles.pressed]}>
+    <Pressable
+      testID={`row-${story.id}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !last && styles.rowDivider, read && styles.read, pressed && styles.pressed]}
+    >
       <View style={styles.rowText}>
         <Text style={styles.headline}>{story.title}</Text>
-        <Meta story={story} />
+        <Meta story={story} isNew={isNew} />
         <Confirmed count={story.confirmedBy} />
       </View>
       {story.imageUrl ? (
@@ -333,6 +375,10 @@ const styles = StyleSheet.create({
   pull: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, marginHorizontal: 20, paddingVertical: 12 },
   seeAllText: { color: colors.accent, fontFamily: fonts.medium, fontSize: 15 },
+  newText: { color: colors.accent },
+  newBadge: { color: colors.accent, fontFamily: fonts.bold, fontSize: 13 },
+  // Read stories stay in place, quieter.
+  read: { opacity: 0.55 },
   pressed: { opacity: 0.7 },
   empty: { color: colors.muted, fontFamily: fonts.body, fontSize: 15, padding: 20 },
 });
