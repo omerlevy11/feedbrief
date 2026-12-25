@@ -241,3 +241,37 @@ test('opens saved stories from the header', async () => {
 
   expect(onOpenSaved).toHaveBeenCalled();
 });
+
+const today = (c: Client, extra: object = {}) => (
+  <TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} {...extra} />
+);
+
+test('shows the last loaded stories at once while it fetches new ones', async () => {
+  const c = client(() => new Promise<Digest>(() => {}));
+  await render(today(c, { cached: digest }));
+
+  expect(screen.getByText('Quake hits coast')).toBeOnTheScreen();
+  expect(screen.getByText(/Checking for new stories/)).toBeOnTheScreen();
+  expect(screen.queryByText(/Getting the news/)).toBeNull();
+});
+
+test('keeps the last loaded stories when the server cannot be reached', async () => {
+  const c = client(async () => {
+    throw new ApiError('network', 'offline');
+  });
+  await render(today(c, { cached: digest }));
+
+  expect(await screen.findByText(/Can't reach the server/)).toBeOnTheScreen();
+  expect(screen.getByText('Quake hits coast')).toBeOnTheScreen();
+});
+
+test('replaces them with the new stories and hands those on to be kept', async () => {
+  const fresh: Digest = { ...digest, updatedAt: '2026-12-25T09:00:00Z', stories: [story({ id: 'z', title: 'Fresh headline' })] };
+  const onLoaded = jest.fn();
+  await render(today(client(async () => fresh), { cached: digest, onLoaded }));
+
+  expect(await screen.findByText('Fresh headline')).toBeOnTheScreen();
+  expect(screen.queryByText('Quake hits coast')).toBeNull();
+  expect(screen.queryByText(/Checking for new stories/)).toBeNull();
+  expect(onLoaded).toHaveBeenCalledWith(fresh);
+});
