@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => openURL.mockRestore());
 
 test('shows the headline, snippet and confirmation', async () => {
-  await render(<StoryScreen story={story} onBack={jest.fn()} />);
+  await render(<StoryScreen story={story} onBack={jest.fn()} saved={false} onToggleSave={jest.fn()} />);
 
   expect(screen.getByText('Quake hits coast')).toBeOnTheScreen();
   expect(screen.getByText('A strong earthquake struck the coast on Thursday.')).toBeOnTheScreen();
@@ -38,7 +38,7 @@ test('shows the headline, snippet and confirmation', async () => {
 });
 
 test('opens the lead article and the other outlets', async () => {
-  await render(<StoryScreen story={story} onBack={jest.fn()} />);
+  await render(<StoryScreen story={story} onBack={jest.fn()} saved={false} onToggleSave={jest.fn()} />);
 
   await fireEvent.press(screen.getByRole('link', { name: 'Read on BBC World' }));
   await fireEvent.press(screen.getByRole('link', { name: 'NPR World' }));
@@ -48,7 +48,7 @@ test('opens the lead article and the other outlets', async () => {
 });
 
 test('copies the article link and opens Ground News', async () => {
-  await render(<StoryScreen story={story} onBack={jest.fn()} />);
+  await render(<StoryScreen story={story} onBack={jest.fn()} saved={false} onToggleSave={jest.fn()} />);
 
   await fireEvent.press(screen.getByRole('link', { name: 'Compare on Ground News' }));
 
@@ -58,7 +58,7 @@ test('copies the article link and opens Ground News', async () => {
 });
 
 test('hides the snippet and outlets sections when there are none', async () => {
-  await render(<StoryScreen story={{ ...story, summary: '', alsoReportedBy: [], confirmedBy: 1 }} onBack={jest.fn()} />);
+  await render(<StoryScreen story={{ ...story, summary: '', alsoReportedBy: [], confirmedBy: 1 }} onBack={jest.fn()} saved={false} onToggleSave={jest.fn()} />);
 
   expect(screen.queryByText('Also reported by')).toBeNull();
   expect(screen.queryByText(/Confirmed by/)).toBeNull();
@@ -66,7 +66,7 @@ test('hides the snippet and outlets sections when there are none', async () => {
 
 test('goes back', async () => {
   const onBack = jest.fn();
-  await render(<StoryScreen story={story} onBack={onBack} />);
+  await render(<StoryScreen story={story} onBack={onBack} saved={false} onToggleSave={jest.fn()} />);
 
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
 
@@ -74,11 +74,22 @@ test('goes back', async () => {
 });
 
 test('shows the feed picture when there is one', async () => {
-  await render(<StoryScreen story={{ ...story, imageUrl: 'https://img.example/a.jpg' }} onBack={jest.fn()} />);
+  await render(<StoryScreen story={{ ...story, imageUrl: 'https://img.example/a.jpg' }} onBack={jest.fn()} saved={false} onToggleSave={jest.fn()} />);
   expect(screen.getByTestId('story-picture')).toHaveProp('source', { uri: 'https://img.example/a.jpg' });
 });
 
 test('has no picture when the feed gave none', async () => {
-  await render(<StoryScreen story={story} onBack={jest.fn()} />);
+  await render(<StoryScreen story={story} onBack={jest.fn()} saved={false} onToggleSave={jest.fn()} />);
   expect(screen.queryByTestId('story-picture')).toBeNull();
+});
+
+test('saves and unsaves the story', async () => {
+  const onToggleSave = jest.fn();
+  const { rerender } = await render(<StoryScreen story={story} onBack={jest.fn()} saved={false} onToggleSave={onToggleSave} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Save for later' }));
+  expect(onToggleSave).toHaveBeenCalledTimes(1);
+
+  await rerender(<StoryScreen story={story} onBack={jest.fn()} saved onToggleSave={onToggleSave} />);
+  expect(screen.getByRole('button', { name: 'Remove from saved' })).toBeOnTheScreen();
 });

@@ -13,9 +13,9 @@ import { topicLabel } from './topicName';
 // Articles"). So the app copies the link and opens the site.
 const GROUND_NEWS = 'https://ground.news/';
 
-type Props = { story: Story; onBack: () => void };
+type Props = { story: Story; onBack: () => void; saved: boolean; onToggleSave: () => void };
 
-export function StoryScreen({ story, onBack }: Props) {
+export function StoryScreen({ story, onBack, saved, onToggleSave }: Props) {
   const [copied, setCopied] = useState(false);
   const look = topicLook(story.category);
 
@@ -36,8 +36,17 @@ export function StoryScreen({ story, onBack }: Props) {
       ) : (
         <View style={styles.noPicture} />
       )}
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} hitSlop={8} style={styles.back}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} hitSlop={8} style={[styles.overlay, styles.back]}>
         <Ionicons name="chevron-back" size={22} color={colors.text} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={saved ? 'Remove from saved' : 'Save for later'}
+        onPress={onToggleSave}
+        hitSlop={8}
+        style={[styles.overlay, styles.save]}
+      >
+        <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={saved ? colors.accent : colors.text} />
       </Pressable>
 
       <View style={styles.body}>
@@ -117,10 +126,10 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 48 },
   picture: { width: '100%', aspectRatio: 16 / 10, backgroundColor: colors.raised },
   noPicture: { height: 104 },
-  back: {
+  // The round buttons over the top of the picture.
+  overlay: {
     position: 'absolute',
     top: 52,
-    left: 16,
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -128,6 +137,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  back: { left: 16 },
+  save: { right: 16 },
   body: { padding: 20, gap: 14 },
   chip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, borderRadius: 14, paddingVertical: 5, paddingHorizontal: 10 },
   chipText: { fontFamily: fonts.bold, fontSize: 13 },

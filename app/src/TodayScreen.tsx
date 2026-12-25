@@ -20,6 +20,7 @@ type Props = {
   topics: string[];
   onOpenTopics: () => void;
   onOpenSearch: () => void;
+  onOpenSaved: () => void;
   marks?: Marks;
 };
 
@@ -52,7 +53,7 @@ export function groupByTopic(stories: Story[]): Section[] {
   return [...list.filter((s) => s.title !== OTHER), ...list.filter((s) => s.title === OTHER)];
 }
 
-export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics, onOpenSearch, marks }: Props) {
+export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics, onOpenSearch, onOpenSaved, marks }: Props) {
   const [digest, setDigest] = useState<Digest | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -179,6 +180,9 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
               <View style={styles.headerButtons}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={onOpenSearch} hitSlop={8} style={styles.searchButton}>
                   <Ionicons name="search" size={18} color={colors.text} />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Saved" onPress={onOpenSaved} hitSlop={8} style={styles.searchButton}>
+                  <Ionicons name="bookmark-outline" size={18} color={colors.text} />
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Topics" onPress={onOpenTopics} hitSlop={8} style={styles.topicsButton}>
                   <Ionicons name="options-outline" size={18} color={colors.text} />
