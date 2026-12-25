@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ApiError, type Client, type Topic } from './api';
-import { TopicsScreen } from './TopicsScreen';
+import { type Morning, TopicsScreen } from './TopicsScreen';
 
 function client(getTopics: () => Promise<Topic[]>): Client {
   return { getDigest: jest.fn(), getStory: jest.fn(), getTopics: jest.fn(getTopics) } as unknown as Client;
@@ -74,4 +74,54 @@ test('Done closes the picker', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
 
   expect(onDone).toHaveBeenCalled();
+});
+
+function morning(over: Partial<Morning> = {}): Morning {
+  return { status: 'off', busy: false, error: null, onChange: jest.fn(), onTest: jest.fn(), ...over };
+}
+
+test('the morning switch turns the notification on', async () => {
+  const m = morning();
+  await render(<TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={m} />);
+
+  expect(screen.getByText('Your top 3 stories at 7:00 every morning.')).toBeOnTheScreen();
+  await fireEvent(screen.getByRole('switch', { name: 'Morning headlines' }), 'valueChange', true);
+
+  expect(m.onChange).toHaveBeenCalledWith(true);
+  expect(screen.queryByRole('button', { name: 'Send a test now' })).toBeNull();
+});
+
+test('when it is on, a test can be sent', async () => {
+  const m = morning({ status: 'on' });
+  await render(<TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={m} />);
+
+  expect(screen.getByRole('switch', { name: 'Morning headlines' })).toHaveProp('value', true);
+  await fireEvent.press(screen.getByRole('button', { name: 'Send a test now' }));
+
+  expect(m.onTest).toHaveBeenCalled();
+});
+
+test('in a Safari tab it explains the Home Screen step instead of a switch', async () => {
+  await render(
+    <TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={morning({ status: 'needs-home-screen' })} />,
+  );
+
+  expect(screen.getByText(/Add to Home Screen/)).toBeOnTheScreen();
+  expect(screen.queryByRole('switch', { name: 'Morning headlines' })).toBeNull();
+});
+
+test('blocked notifications point to Settings', async () => {
+  await render(
+    <TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={morning({ status: 'blocked' })} />,
+  );
+
+  expect(screen.getByText(/Settings > Notifications/)).toBeOnTheScreen();
+});
+
+test('without push support there is no morning section', async () => {
+  await render(
+    <TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={morning({ status: 'unsupported' })} />,
+  );
+
+  expect(screen.queryByText('Morning headlines')).toBeNull();
 });

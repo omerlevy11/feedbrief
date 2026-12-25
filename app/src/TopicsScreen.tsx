@@ -4,10 +4,21 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, Vie
 
 import type { Client, Topic } from './api';
 import { errorMessage } from './messages';
+import type { PushStatus } from './push';
 import { colors, fonts, topicLook } from './theme';
 import { topicLabel } from './topicName';
 
+// The morning notification's switch; status null while it loads.
+export type Morning = {
+  status: PushStatus | null;
+  busy: boolean;
+  error: string | null;
+  onChange: (on: boolean) => void;
+  onTest: () => void;
+};
+
 type Props = {
+  morning?: Morning;
   client: Client;
   // The chosen topics; empty means all.
   selected: string[];
@@ -15,7 +26,7 @@ type Props = {
   onDone: () => void;
 };
 
-export function TopicsScreen({ client, selected, onChange, onDone }: Props) {
+export function TopicsScreen({ client, selected, onChange, onDone, morning }: Props) {
   const [topics, setTopics] = useState<Topic[] | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -52,6 +63,7 @@ export function TopicsScreen({ client, selected, onChange, onDone }: Props) {
       <Text style={styles.muted}>
         {selected.length ? `Showing ${selected.length} of your topics` : 'Showing all topics'}
       </Text>
+      {morning && morning.status !== 'unsupported' ? <MorningRow morning={morning} /> : null}
       {error ? <Text style={styles.error}>{errorMessage(error)}</Text> : null}
       {!topics && !error ? <ActivityIndicator color={colors.accent} /> : null}
       <View style={styles.list}>
@@ -87,7 +99,55 @@ export function TopicsScreen({ client, selected, onChange, onDone }: Props) {
   );
 }
 
+function MorningRow({ morning }: { morning: Morning }) {
+  const { status, busy } = morning;
+  let note: string | null = null;
+  if (status === 'needs-home-screen') {
+    note = 'To get it on your iPhone, open this site in Safari, tap Share, then Add to Home Screen, and open feedbrief from there.';
+  } else if (status === 'blocked') {
+    note = 'Notifications are off for feedbrief. Turn them on in Settings > Notifications > feedbrief.';
+  }
+  const canSwitch = status === 'on' || status === 'off';
+  return (
+    <View style={styles.morning}>
+      <View style={styles.row}>
+        <View style={[styles.icon, { backgroundColor: colors.accent + '2E' }]}>
+          <Ionicons name="notifications-outline" size={22} color={colors.accent} />
+        </View>
+        <View style={styles.rowText}>
+          <Text style={styles.name}>Morning headlines</Text>
+          <Text style={styles.muted}>Your top 3 stories at 7:00 every morning.</Text>
+        </View>
+        {canSwitch ? (
+          <Switch
+            accessibilityLabel="Morning headlines"
+            value={status === 'on'}
+            disabled={busy}
+            onValueChange={morning.onChange}
+            trackColor={{ false: colors.raised, true: colors.accent }}
+            thumbColor={colors.text}
+            {...({ activeThumbColor: colors.text } as object)}
+            ios_backgroundColor={colors.raised}
+          />
+        ) : status === null ? (
+          <ActivityIndicator color={colors.accent} />
+        ) : null}
+      </View>
+      {note ? <Text style={styles.muted}>{note}</Text> : null}
+      {status === 'on' ? (
+        <Pressable accessibilityRole="button" onPress={morning.onTest} disabled={busy} hitSlop={8} style={styles.test}>
+          <Text style={styles.testText}>Send a test now</Text>
+        </Pressable>
+      ) : null}
+      {morning.error ? <Text style={styles.error}>{morning.error}</Text> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  morning: { gap: 10, marginTop: 8 },
+  test: { alignSelf: 'flex-start', borderColor: colors.accent, borderWidth: 1, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16 },
+  testText: { color: colors.accent, fontFamily: fonts.bold, fontSize: 15 },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingTop: 60, gap: 12 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
