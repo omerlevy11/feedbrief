@@ -77,7 +77,7 @@ test('Done closes the picker', async () => {
 });
 
 function morning(over: Partial<Morning> = {}): Morning {
-  return { status: 'off', busy: false, error: null, onChange: jest.fn(), onTest: jest.fn(), ...over };
+  return { status: 'off', busy: false, error: null, onChange: jest.fn(), onTest: jest.fn(), setupCode: null, copy: null, onCopyCode: jest.fn(), ...over };
 }
 
 test('the morning switch turns the notification on', async () => {
@@ -124,4 +124,21 @@ test('without push support there is no morning section', async () => {
   );
 
   expect(screen.queryByText('Morning headlines')).toBeNull();
+});
+
+test('when it is on, the setup code can be copied, with where to paste it', async () => {
+  const m = morning({ status: 'on', setupCode: 'abc', onCopyCode: jest.fn() });
+  await render(<TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={m} />);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Copy setup code' }));
+
+  expect(m.onCopyCode).toHaveBeenCalled();
+  expect(screen.getByText(/FEEDBRIEF_PUSH_DEVICES/)).toBeOnTheScreen();
+});
+
+test('if copying fails, the code is shown to copy by hand', async () => {
+  const m = morning({ status: 'on', setupCode: 'abc123', copy: 'failed' });
+  await render(<TopicsScreen client={client(topics)} selected={[]} onChange={jest.fn()} onDone={jest.fn()} morning={m} />);
+
+  expect(screen.getByText('abc123')).toBeOnTheScreen();
 });

@@ -15,6 +15,10 @@ export type Morning = {
   error: string | null;
   onChange: (on: boolean) => void;
   onTest: () => void;
+  // This device's setup code, once it is subscribed; see useMorning.
+  setupCode: string | null;
+  copy: 'copied' | 'failed' | null;
+  onCopyCode: () => void;
 };
 
 type Props = {
@@ -139,6 +143,23 @@ function MorningRow({ morning }: { morning: Morning }) {
           <Text style={styles.testText}>Send a test now</Text>
         </Pressable>
       ) : null}
+      {status === 'on' && morning.setupCode ? (
+        <>
+          <Pressable accessibilityRole="button" onPress={morning.onCopyCode} hitSlop={8} style={styles.test}>
+            <Text style={styles.testText}>Copy setup code</Text>
+          </Pressable>
+          <Text style={styles.muted}>
+            {morning.copy === 'copied' ? 'Copied. ' : ''}
+            To keep this phone subscribed when the server restarts, paste the code in Render: the feedbrief service, Environment,
+            variable FEEDBRIEF_PUSH_DEVICES. For a second device, add its code after a space.
+          </Text>
+          {morning.copy === 'failed' ? (
+            <Text selectable style={styles.code}>
+              {morning.setupCode}
+            </Text>
+          ) : null}
+        </>
+      ) : null}
       {morning.error ? <Text style={styles.error}>{morning.error}</Text> : null}
     </View>
   );
@@ -147,6 +168,7 @@ function MorningRow({ morning }: { morning: Morning }) {
 const styles = StyleSheet.create({
   morning: { gap: 10, marginTop: 8 },
   test: { alignSelf: 'flex-start', borderColor: colors.accent, borderWidth: 1, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16 },
+  code: { color: colors.text, fontFamily: fonts.body, fontSize: 12, backgroundColor: colors.surface, borderRadius: 8, padding: 10 },
   testText: { color: colors.accent, fontFamily: fonts.bold, fontSize: 15 },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingTop: 60, gap: 12 },

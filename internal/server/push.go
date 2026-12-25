@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -102,25 +103,60 @@ func (m *Morning) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "body must be a push subscription")
 		return
 	}
-	if err := p.Validate(); err != nil {
+	if err := p.check(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if u, err := url.Parse(p.AppURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		writeError(w, http.StatusBadRequest, "app_url must be the app's http(s) address")
+	if !m.save(p) {
+		writeError(w, http.StatusConflict, "too many devices are subscribed")
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (p phone) check() error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if u, err := url.Parse(p.AppURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return errors.New("app_url must be the app's http(s) address")
+	}
+	return nil
+}
+
+// save stores p, replacing any entry for the same endpoint. It reports
+// false when the device limit is reached.
+func (m *Morning) save(p phone) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.subs == nil {
 		m.subs = make(map[string]phone)
 	}
 	if _, known := m.subs[p.Endpoint]; !known && len(m.subs) >= maxSubscriptions {
-		writeError(w, http.StatusConflict, "too many devices are subscribed")
-		return
+		return false
 	}
 	m.subs[p.Endpoint] = p
-	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
+// Restore adds devices saved as setup codes, so they survive a restart.
+// raw holds codes separated by spaces, commas or new lines; each code is
+// base64url of the JSON the app sends to PUT /v1/push/subscription (the
+// app's Copy setup code button makes one). It returns how many codes were
+// added and how many were unreadable or invalid. Codes are never logged:
+// they hold the device's push keys.
+func (m *Morning) Restore(raw string) (restored, bad int) {
+	codes := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\r' || r == '\t' })
+	for _, code := range codes {
+		data, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(code, "="))
+		var p phone
+		if err != nil || json.Unmarshal(data, &p) != nil || p.check() != nil || !m.save(p) {
+			bad++
+			continue
+		}
+		restored++
+	}
+	return restored, bad
 }
 
 // Send sends the notification to every subscription and returns how many

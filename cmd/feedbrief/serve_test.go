@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -407,5 +408,19 @@ func TestServeMorningOff(t *testing.T) {
 	addr, _, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms", "--morning", ""}, serveEnv("s3cret"))
 	if code, _ := getReady(t, addr, "/v1/push/key", "s3cret"); code != http.StatusNotFound {
 		t.Errorf("GET /v1/push/key with --morning \"\" = %d, want 404", code)
+	}
+}
+
+func TestServeRestoresSavedDevices(t *testing.T) {
+	code := base64.RawURLEncoding.EncodeToString([]byte(`{"endpoint":"https://web.push.apple.com/saved","keys":{"p256dh":"BNNhRUpo61FxhAXNHGvGIEIZYjykJzX44j8efEEdffnmz6GCMEBNVCeP9FXJMnjKVfuv2plC21LoMdlHEWAWYUE","auth":"CEcZNfxVYLUmYmHzRZRiJg"},"topics":[],"app_url":"https://f.example/"}`))
+	e := serveEnvWith(map[string]string{"FEEDBRIEF_TOKEN": "s3cret", "FEEDBRIEF_PUSH_DEVICES": code + " broken"})
+	addr, stderr, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms"}, e)
+	getReady(t, addr, "/v1/topics", "s3cret")
+	log := stderr()
+	if !strings.Contains(log, "restored 1 device from FEEDBRIEF_PUSH_DEVICES; 1 setup code was invalid") {
+		t.Errorf("log does not report the restored devices:\n%s", log)
+	}
+	if strings.Contains(log, code) || strings.Contains(log, "web.push.apple.com") {
+		t.Errorf("the log shows the private setup code:\n%s", log)
 	}
 }

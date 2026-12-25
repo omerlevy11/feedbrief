@@ -26,6 +26,7 @@ const (
 	tokenEnv            = "FEEDBRIEF_TOKEN"
 	apiKeyEnv           = "ANTHROPIC_API_KEY" //nolint:gosec // G101: an environment variable name, not a credential
 	baseURLEnv          = "ANTHROPIC_BASE_URL"
+	pushDevicesEnv      = "FEEDBRIEF_PUSH_DEVICES"
 	defaultAddr         = "127.0.0.1:8080"
 	defaultRefresh      = time.Hour
 	defaultMaxSummaries = 200
@@ -55,7 +56,9 @@ The morning notification sends the top headlines in each device's topics
 at -morning in -morning-tz to devices that turned it on in the app
 (endpoints under /v1/push/). Its signing key is derived from the token, so
 changing the token means turning notifications on again. Use -morning ""
-to turn it off.
+to turn it off. Devices are kept in memory; to keep them across restarts,
+put their setup codes (from the app's Copy setup code button) in the
+FEEDBRIEF_PUSH_DEVICES environment variable, separated by spaces.
 `
 )
 
@@ -150,6 +153,14 @@ func serve(ctx context.Context, args []string, stderr io.Writer, e env) int {
 		}
 		sender := &webpush.Sender{Keys: keys, Client: &http.Client{Timeout: 30 * time.Second}, Subject: pushContact}
 		morning := &server.Morning{Pusher: sender, Key: keys.PublicKey(), Logf: logger.Printf}
+		if raw := e.getenv(pushDevicesEnv); raw != "" {
+			restored, bad := morning.Restore(raw)
+			msg := fmt.Sprintf("restored %s from %s", plural(restored, "device"), pushDevicesEnv)
+			if bad > 0 {
+				msg += fmt.Sprintf("; %s invalid", plural(bad, "setup code was", "setup codes were"))
+			}
+			logger.Print(msg)
+		}
 		handler = server.WithPush(handler, token, store, morning)
 		pushDone := make(chan struct{})
 		go func() {
@@ -264,4 +275,17 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// plural is "1 device" or "2 devices"; pass both forms when adding s
+// isn't right.
+func plural(n int, forms ...string) string {
+	one, many := forms[0], forms[0]+"s"
+	if len(forms) > 1 {
+		many = forms[1]
+	}
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }

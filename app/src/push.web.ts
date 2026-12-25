@@ -69,6 +69,22 @@ export function createPush(env: PushEnv) {
       return 'off';
     },
 
+    // A setup code is this device's subscription, topics and address as
+    // base64url JSON. Saved in the server's FEEDBRIEF_PUSH_DEVICES setting,
+    // it keeps the device subscribed across server restarts.
+    async setupCode(client: Client, topics: string[]): Promise<string | null> {
+      if (!env.supported) return null;
+      const { reg } = await prepare(client);
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) return null;
+      const json = JSON.stringify({ ...sub.toJSON(), topics, app_url: env.appUrl });
+      const bytes = new TextEncoder().encode(json);
+      return btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    },
+
     // The server keeps subscriptions in memory, so the app sends its own
     // again on every open, with the topics it shows now.
     async resync(client: Client, topics: string[]): Promise<void> {

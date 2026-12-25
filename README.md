@@ -107,6 +107,7 @@ At `--morning` (default `07:00`) in `--morning-tz` (default `Asia/Jerusalem`), t
 - Messages are encrypted and signed in Go's standard library (RFC 8291 and RFC 8292). The signing key is derived from `FEEDBRIEF_TOKEN`, so it survives restarts; changing the token means turning the notification on again.
 - Subscriptions only go to known push services, at most 20 devices.
 - Subscriptions are kept in memory. The app sends its subscription again every time it opens, so after a restart a device gets the notification again once the app has been opened. If the server is asleep at 07:00, that morning's notification is skipped.
+- To keep a device subscribed across restarts, tap **Copy setup code** in the app's Topics screen and paste it into the `FEEDBRIEF_PUSH_DEVICES` environment variable (on Render: the service's Environment page). Separate several devices' codes with spaces. The server reads them at start and logs only how many it restored. A code holds that device's push keys, so keep it out of the repo, issues and logs; on its own it can't send anything, because sending also needs the key derived from `FEEDBRIEF_TOKEN`.
 
 ### Deploy on Render
 
