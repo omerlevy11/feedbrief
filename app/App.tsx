@@ -5,8 +5,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 
-import { createClient, type Story } from './src/api';
+import { createClient, type Digest, type Story } from './src/api';
 import { ConnectScreen } from './src/ConnectScreen';
+import { loadCachedDigest, storeCachedDigest } from './src/digestCache';
 import { loadHistory, remember, saveHistory, type History } from './src/history';
 import { loadSaved, storeSaved, toggleSaved } from './src/saved';
 import { SavedScreen } from './src/SavedScreen';
@@ -32,6 +33,8 @@ export default function App() {
   const [showingSaved, setShowingSaved] = useState(false);
   // undefined while it loads.
   const [saved, setSaved] = useState<Story[] | undefined>(undefined);
+  // The last digest loaded, shown while Today fetches; undefined while it loads.
+  const [cached, setCached] = useState<Digest | null | undefined>(undefined);
   // undefined while it loads. seenBefore is what earlier visits showed, kept
   // from app start so a refresh doesn't clear the New marks.
   const [history, setHistory] = useState<History | undefined>(undefined);
@@ -53,7 +56,14 @@ export default function App() {
   const morning = useMorning(client, topics);
 
   useEffect(() => {
-    loadTopics().then(setTopics, () => {});
+    // The last digest needs the topics it was loaded with.
+    loadTopics()
+      .catch(() => [] as string[])
+      .then((t) => {
+        setTopics(t);
+        return loadCachedDigest(t);
+      })
+      .then(setCached, () => setCached(null));
     loadSaved().then(setSaved, () => setSaved([]));
     loadHistory().then(
       (h) => {
@@ -131,7 +141,7 @@ export default function App() {
   }
 
   let body;
-  if (settings === undefined || history === undefined || saved === undefined || !(fontsLoaded || fontError)) {
+  if (settings === undefined || history === undefined || saved === undefined || cached === undefined || !(fontsLoaded || fontError)) {
     body = <ActivityIndicator style={styles.center} color={colors.accent} />;
   } else if (settings === null) {
     body = <ConnectScreen check={check} onConnected={connected} />;
@@ -144,6 +154,8 @@ export default function App() {
         <View style={covered ? styles.hidden : styles.container}>
           <TodayScreen
             client={client}
+            cached={cached}
+            onLoaded={(d) => storeCachedDigest(topics, d).catch(() => {})}
             onOpenStory={openStory}
             onDisconnect={disconnect}
             topics={topics}

@@ -22,6 +22,10 @@ type Props = {
   onOpenSearch: () => void;
   onOpenSaved: () => void;
   marks?: Marks;
+  // The last digest loaded for these topics, shown until the fetch returns.
+  cached?: Digest | null;
+  // Called with each digest the server returns, to keep it for next time.
+  onLoaded?: (digest: Digest) => void;
 };
 
 type Section = { title: string; data: Story[] };
@@ -53,8 +57,20 @@ export function groupByTopic(stories: Story[]): Section[] {
   return [...list.filter((s) => s.title !== OTHER), ...list.filter((s) => s.title === OTHER)];
 }
 
-export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenTopics, onOpenSearch, onOpenSaved, marks }: Props) {
-  const [digest, setDigest] = useState<Digest | null>(null);
+export function TodayScreen({
+  client,
+  onOpenStory,
+  onDisconnect,
+  topics,
+  onOpenTopics,
+  onOpenSearch,
+  onOpenSaved,
+  marks,
+  cached,
+  onLoaded,
+}: Props) {
+  // The last digest loaded shows at once; the fetch below replaces it.
+  const [digest, setDigest] = useState<Digest | null>(cached ?? null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   // Topics opened with See all.
@@ -65,8 +81,10 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
 
   // A ref, so a new marks object doesn't fetch again.
   const onShown = useRef(marks?.onShown);
+  const loaded = useRef(onLoaded);
   useEffect(() => {
     onShown.current = marks?.onShown;
+    loaded.current = onLoaded;
   });
 
   // A string, so a new array with the same topics doesn't fetch again.
@@ -82,6 +100,7 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
           setDigest(d);
           setError(null);
           onShown.current?.(d.stories.map((s) => s.id));
+          loaded.current?.(d);
         },
         (e: unknown) => {
           if (current) setError(e);
@@ -192,7 +211,10 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
             </View>
             <View style={styles.status}>
               <Ionicons name="time-outline" size={14} color={colors.muted} />
-              <Text style={styles.statusText}>Updated {updated}</Text>
+              <Text style={styles.statusText}>
+                Updated {updated}
+                {loading ? '. Checking for new stories…' : ''}
+              </Text>
             </View>
             {newCount ? (
               <View style={styles.status}>
