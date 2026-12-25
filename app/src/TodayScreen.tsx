@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, type Client, type Digest, type Story } from './api';
 import { errorMessage } from './messages';
 import { Picture } from './Picture';
+import { PULL_TRIGGER } from './pull';
 import { colors, fonts, topicLook } from './theme';
 import { timeAgo } from './timeAgo';
 import { topicLabel } from './topicName';
+import { usePullToRefresh } from './usePullToRefresh';
 
 type Props = {
   client: Client;
@@ -77,6 +79,9 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
     setAttempt((n) => n + 1);
   };
 
+  const listRef = useRef<SectionList<Story, Section & { total: number }>>(null);
+  const pull = usePullToRefresh(() => listRef.current?.getScrollableNode(), load, digest !== null);
+
   if (!digest && loading) {
     return (
       <View style={styles.center}>
@@ -119,63 +124,78 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
     });
   const updated = new Date(digest.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+  // The website has no RefreshControl, so it shows its own indicator.
+  const webIndicator = Platform.OS === 'web' && (pull > 0 || loading);
+
   return (
-    <SectionList
-      style={styles.list}
-      contentContainerStyle={styles.content}
-      sections={sections}
-      keyExtractor={(s) => s.id}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.accent} colors={[colors.accent]} />}
-      ListHeaderComponent={
-        <View>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
-              <Text style={styles.title}>Today</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Topics" onPress={onOpenTopics} hitSlop={8} style={styles.topicsButton}>
-              <Ionicons name="options-outline" size={18} color={colors.text} />
-              <Text style={styles.topicsText}>Topics</Text>
-            </Pressable>
-          </View>
-          <View style={styles.status}>
-            <Ionicons name="time-outline" size={14} color={colors.muted} />
-            <Text style={styles.statusText}>Updated {updated}</Text>
-          </View>
-          {error ? <Text style={styles.banner}>{errorMessage(error)}</Text> : null}
-          {digest.failedFeeds.length ? (
-            <View style={styles.status}>
-              <Ionicons name="alert-circle-outline" size={14} color={colors.muted} />
-              <Text style={styles.statusText}>Couldn&apos;t fetch: {digest.failedFeeds.join(', ')}</Text>
-            </View>
-          ) : null}
-          {lead ? <LeadStory story={lead} onPress={() => onOpenStory(lead)} /> : null}
+    <View style={styles.list}>
+      {webIndicator ? (
+        <View testID="pull-indicator" style={[styles.pull, { height: loading ? 56 : pull }]}>
+          {loading ? (
+            <ActivityIndicator color={colors.accent} />
+          ) : (
+            <Ionicons name={pull >= PULL_TRIGGER ? 'refresh' : 'arrow-down'} size={22} color={colors.accent} />
+          )}
         </View>
-      }
-      renderSectionHeader={({ section }) => {
-        const look = topicLook(section.data[0]?.category ?? null);
-        return (
-          <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIcon, { backgroundColor: look.color + '26' }]}>
-              <Ionicons name={look.icon} size={16} color={look.color} />
+      ) : null}
+      <SectionList
+        ref={listRef}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        sections={sections}
+        keyExtractor={(s) => s.id}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.accent} colors={[colors.accent]} />}
+        ListHeaderComponent={
+          <View>
+            <View style={styles.header}>
+              <View style={styles.headerText}>
+                <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
+                <Text style={styles.title}>Today</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Topics" onPress={onOpenTopics} hitSlop={8} style={styles.topicsButton}>
+                <Ionicons name="options-outline" size={18} color={colors.text} />
+                <Text style={styles.topicsText}>Topics</Text>
+              </Pressable>
             </View>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              {section.title}
-            </Text>
+            <View style={styles.status}>
+              <Ionicons name="time-outline" size={14} color={colors.muted} />
+              <Text style={styles.statusText}>Updated {updated}</Text>
+            </View>
+            {error ? <Text style={styles.banner}>{errorMessage(error)}</Text> : null}
+            {digest.failedFeeds.length ? (
+              <View style={styles.status}>
+                <Ionicons name="alert-circle-outline" size={14} color={colors.muted} />
+                <Text style={styles.statusText}>Couldn&apos;t fetch: {digest.failedFeeds.join(', ')}</Text>
+              </View>
+            ) : null}
+            {lead ? <LeadStory story={lead} onPress={() => onOpenStory(lead)} /> : null}
           </View>
-        );
-      }}
-      renderItem={({ item, index, section }) => (
-        <StoryRow story={item} last={index === section.data.length - 1} onPress={() => onOpenStory(item)} />
-      )}
-      ListEmptyComponent={lead ? undefined : <Text style={styles.empty}>No stories right now. Pull down to check again.</Text>}
-      renderSectionFooter={({ section }) =>
-        section.total > TOPIC_PREVIEW ? (
-          <SeeAll title={section.title} total={section.total} open={expanded.has(section.title)} onPress={() => toggle(section.title)} />
-        ) : null
-      }
-      stickySectionHeadersEnabled={false}
-    />
+        }
+        renderSectionHeader={({ section }) => {
+          const look = topicLook(section.data[0]?.category ?? null);
+          return (
+            <View style={styles.sectionHeader}>
+              <View style={[styles.sectionIcon, { backgroundColor: look.color + '26' }]}>
+                <Ionicons name={look.icon} size={16} color={look.color} />
+              </View>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                {section.title}
+              </Text>
+            </View>
+          );
+        }}
+        renderItem={({ item, index, section }) => (
+          <StoryRow story={item} last={index === section.data.length - 1} onPress={() => onOpenStory(item)} />
+        )}
+        ListEmptyComponent={lead ? undefined : <Text style={styles.empty}>No stories right now. Pull down to check again.</Text>}
+        renderSectionFooter={({ section }) =>
+          section.total > TOPIC_PREVIEW ? (
+            <SeeAll title={section.title} total={section.total} open={expanded.has(section.title)} onPress={() => toggle(section.title)} />
+          ) : null
+        }
+        stickySectionHeadersEnabled={false}
+      />
+    </View>
   );
 }
 
@@ -303,6 +323,7 @@ const styles = StyleSheet.create({
   ago: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
   confirmed: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   confirmedText: { color: colors.confirmed, fontFamily: fonts.medium, fontSize: 13 },
+  pull: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, marginHorizontal: 20, paddingVertical: 12 },
   seeAllText: { color: colors.accent, fontFamily: fonts.medium, fontSize: 15 },
   pressed: { opacity: 0.7 },
