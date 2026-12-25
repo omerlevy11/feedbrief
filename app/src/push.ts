@@ -14,4 +14,7 @@ export const push = {
     return 'unsupported';
   },
   async resync(_client: Client, _topics: string[]): Promise<void> {},
+  async setupCode(_client: Client, _topics: string[]): Promise<string | null> {
+    return null;
+  },
 };

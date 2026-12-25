@@ -5,7 +5,7 @@ import { push } from './push';
 import { useMorning } from './useMorning';
 
 jest.mock('./push', () => ({
-  push: { status: jest.fn(), turnOn: jest.fn(), turnOff: jest.fn(), resync: jest.fn() },
+  push: { status: jest.fn(), turnOn: jest.fn(), turnOff: jest.fn(), resync: jest.fn(), setupCode: jest.fn() },
 }));
 const mocked = push as jest.Mocked<typeof push>;
 
@@ -15,6 +15,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mocked.status.mockResolvedValue('off');
   mocked.resync.mockResolvedValue();
+  mocked.setupCode.mockResolvedValue(null);
 });
 
 test('loads the status and sends the subscription again with the topics', async () => {
@@ -51,4 +52,18 @@ test('a test send asks the server', async () => {
   const { result } = await renderHook(() => useMorning(client, []));
   await act(async () => result.current.onTest());
   expect(client.sendTestPush).toHaveBeenCalled();
+});
+
+test('once on, the setup code is ready to copy straight from the tap', async () => {
+  mocked.status.mockResolvedValue('on');
+  mocked.setupCode.mockResolvedValue('CODE');
+  const writeText = jest.fn(async () => {});
+  Object.assign(globalThis, { navigator: { clipboard: { writeText } } });
+  const { result } = await renderHook(() => useMorning(client, ['tech']));
+  await waitFor(() => expect(result.current.setupCode).toBe('CODE'));
+
+  await act(async () => result.current.onCopyCode());
+
+  expect(writeText).toHaveBeenCalledWith('CODE');
+  expect(result.current.copy).toBe('copied');
 });

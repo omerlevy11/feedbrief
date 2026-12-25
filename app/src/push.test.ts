@@ -105,3 +105,26 @@ test('a subscription made with an old server key is dropped instead', async () =
   expect(current()).toBeNull();
   expect(client.savePushSubscription).not.toHaveBeenCalled();
 });
+
+function decodeCode(code: string) {
+  const b64 = code.replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+}
+
+test('the setup code holds the subscription, topics and app address', async () => {
+  const { env } = fakeEnv({ subscribed: true, permission: 'granted' });
+  const code = await createPush(env).setupCode(fakeClient(), ['tech']);
+
+  expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(decodeCode(code!)).toEqual({
+    endpoint: 'https://web.push.apple.com/abc',
+    keys: { p256dh: 'p', auth: 'a' },
+    topics: ['tech'],
+    app_url: 'https://f.example/',
+  });
+});
+
+test('there is no setup code without a subscription', async () => {
+  const { env } = fakeEnv();
+  expect(await createPush(env).setupCode(fakeClient(), [])).toBeNull();
+});

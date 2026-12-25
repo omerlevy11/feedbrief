@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -213,5 +214,48 @@ func TestNextMorning(t *testing.T) {
 		if got := NextMorning(now, 7, 0, jlm); !got.Equal(want) {
 			t.Errorf("NextMorning(%s) = %s, want %s", c.now, got.In(jlm).Format(time.RFC3339), c.want)
 		}
+	}
+}
+
+// savedCode is a setup code as the app makes it: base64url of the
+// subscription JSON plus topics and app_url.
+const savedCode = "eyJlbmRwb2ludCI6Imh0dHBzOi8vd2ViLnB1c2guYXBwbGUuY29tL3NhdmVkIiwiZXhwaXJhdGlvblRpbWUiOm51bGwsImtleXMiOnsicDI1NmRoIjoiQk5OaFJVcG82MUZ4aEFYTkhHdkdJRUlaWWp5a0p6WDQ0ajhlZkVFZGZmbm16NkdDTUVCTlZDZVA5RlhKTW5qS1ZmdXYycGxDMjFMb01kbEhFV0FXWVVFIiwiYXV0aCI6IkNFY1pOZnhWWUxVbVltSHpSWlJpSmcifSwidG9waWNzIjpbInRlY2giXSwiYXBwX3VybCI6Imh0dHBzOi8vZmVlZGJyaWVmLmV4YW1wbGUvIn0"
+
+func TestRestoreReadsSetupCodes(t *testing.T) {
+	f := &fakePusher{}
+	m := &Morning{Pusher: f, Key: "k"}
+
+	restored, bad := m.Restore(" " + savedCode + "\n")
+	if restored != 1 || bad != 0 {
+		t.Fatalf("restored %d, bad %d; want 1, 0", restored, bad)
+	}
+	if n := m.Send(context.Background(), sampleStore()); n != 1 {
+		t.Fatalf("sent %d after a restart, want 1", n)
+	}
+	var got notification
+	_ = json.Unmarshal(f.sent["https://web.push.apple.com/saved"], &got)
+	if !strings.Contains(got.Notification.Body, "New chip factory opens") || strings.Contains(got.Notification.Body, "Quake") {
+		t.Errorf("restored device lost its topics: %q", got.Notification.Body)
+	}
+}
+
+func TestRestoreSkipsBadCodes(t *testing.T) {
+	m := &Morning{Pusher: &fakePusher{}, Key: "k"}
+	evil := base64.RawURLEncoding.EncodeToString([]byte(subscribeBody("https://evil.example/collect")))
+	restored, bad := m.Restore(savedCode + ", not-base64!, " + evil)
+	if restored != 1 || bad != 2 {
+		t.Errorf("restored %d, bad %d; want 1, 2", restored, bad)
+	}
+	if restored, bad := m.Restore(""); restored != 0 || bad != 0 {
+		t.Errorf("empty setting: restored %d, bad %d", restored, bad)
+	}
+}
+
+func TestSubscribeAfterRestoreReplacesTheSavedEntry(t *testing.T) {
+	m := &Morning{Pusher: &fakePusher{}, Key: "k"}
+	m.Restore(savedCode)
+	send(t, pushHandler(m), http.MethodPut, "/v1/push/subscription", subscribeBody("https://web.push.apple.com/saved", "world"))
+	if n := m.Count(); n != 1 {
+		t.Errorf("%d subscriptions, want 1", n)
 	}
 }
