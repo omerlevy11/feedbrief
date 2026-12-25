@@ -176,3 +176,45 @@ test('has no See all button for a topic with five stories or fewer', async () =>
   await screen.findByText('Quake hits coast');
   expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
 });
+
+test('marks stories that are new since the last visit and dims read ones', async () => {
+  const onShown = jest.fn();
+  await render(
+    <TodayScreen
+      client={client(async () => digest)}
+      onOpenStory={jest.fn()}
+      onDisconnect={jest.fn()}
+      topics={[]}
+      onOpenTopics={jest.fn()}
+      onOpenSearch={jest.fn()}
+      marks={{ seenBefore: ['a', 'b'], read: new Set(['b', 'c']), onShown }}
+    />,
+  );
+
+  await screen.findByText('Quake hits coast');
+  // c is new but already read, so only d counts.
+  expect(screen.getByText('1 new since your last visit')).toBeOnTheScreen();
+  expect(screen.getAllByText('New')).toHaveLength(1);
+  expect(screen.getByTestId('row-d')).toHaveTextContent(/New/);
+  expect(screen.getByTestId('row-b')).toHaveStyle({ opacity: 0.55 });
+  expect(screen.getByTestId('row-d')).not.toHaveStyle({ opacity: 0.55 });
+  expect(onShown).toHaveBeenCalledWith(['a', 'b', 'c', 'd']);
+});
+
+test('marks nothing new on the first visit', async () => {
+  await render(
+    <TodayScreen
+      client={client(async () => digest)}
+      onOpenStory={jest.fn()}
+      onDisconnect={jest.fn()}
+      topics={[]}
+      onOpenTopics={jest.fn()}
+      onOpenSearch={jest.fn()}
+      marks={{ seenBefore: null, read: new Set(), onShown: jest.fn() }}
+    />,
+  );
+
+  await screen.findByText('Quake hits coast');
+  expect(screen.queryByText('New')).toBeNull();
+  expect(screen.queryByText(/new since your last visit/)).toBeNull();
+});

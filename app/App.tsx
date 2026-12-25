@@ -7,6 +7,7 @@ import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 
 import { createClient, type Story } from './src/api';
 import { ConnectScreen } from './src/ConnectScreen';
+import { loadHistory, remember, saveHistory, type History } from './src/history';
 import { SearchScreen } from './src/SearchScreen';
 import { StoryScreen } from './src/StoryScreen';
 import { TodayScreen } from './src/TodayScreen';
@@ -26,6 +27,10 @@ export default function App() {
   const [topics, setTopics] = useState<string[]>([]);
   const [pickingTopics, setPickingTopics] = useState(false);
   const [searching, setSearching] = useState(false);
+  // undefined while it loads. seenBefore is what earlier visits showed, kept
+  // from app start so a refresh doesn't clear the New marks.
+  const [history, setHistory] = useState<History | undefined>(undefined);
+  const [seenBefore, setSeenBefore] = useState<string[] | null>(null);
   // Until the fonts load (or fail to, and the system fonts stand in).
   const [fontsLoaded, fontError] = useFonts({
     Newsreader_400Regular,
@@ -44,6 +49,13 @@ export default function App() {
 
   useEffect(() => {
     loadTopics().then(setTopics, () => {});
+    loadHistory().then(
+      (h) => {
+        setHistory(h);
+        setSeenBefore(h.seen);
+      },
+      () => setHistory({ seen: null, read: [] }),
+    );
     loadSettings().then(setSettings, () => setSettings(null));
   }, []);
 
@@ -63,6 +75,28 @@ export default function App() {
     return () => sub.remove();
   }, [story, pickingTopics, searching]);
 
+  function updateHistory(change: (h: History) => History) {
+    setHistory((h) => {
+      const next = change(h ?? { seen: null, read: [] });
+      saveHistory(next).catch(() => {});
+      return next;
+    });
+  }
+
+  function openStory(s: Story) {
+    updateHistory((h) => ({ ...h, read: remember(h.read, [s.id]) }));
+    setStory(s);
+  }
+
+  const marks = useMemo(
+    () => ({
+      seenBefore,
+      read: new Set(history?.read ?? []),
+      onShown: (ids: string[]) => updateHistory((h) => ({ ...h, seen: remember(h.seen ?? [], ids) })),
+    }),
+    [seenBefore, history],
+  );
+
   function changeTopics(t: string[]) {
     setTopics(t);
     saveTopics(t).catch(() => {});
@@ -81,7 +115,7 @@ export default function App() {
   }
 
   let body;
-  if (settings === undefined || !(fontsLoaded || fontError)) {
+  if (settings === undefined || history === undefined || !(fontsLoaded || fontError)) {
     body = <ActivityIndicator style={styles.center} color={colors.accent} />;
   } else if (settings === null) {
     body = <ConnectScreen check={check} onConnected={connected} />;
@@ -94,16 +128,17 @@ export default function App() {
         <View style={covered ? styles.hidden : styles.container}>
           <TodayScreen
             client={client}
-            onOpenStory={setStory}
+            onOpenStory={openStory}
             onDisconnect={disconnect}
             topics={topics}
             onOpenTopics={() => setPickingTopics(true)}
             onOpenSearch={() => setSearching(true)}
+            marks={marks}
           />
         </View>
         {searching ? (
           <View style={story ? styles.hidden : styles.container}>
-            <SearchScreen client={client} onOpenStory={setStory} onBack={() => setSearching(false)} />
+            <SearchScreen client={client} onOpenStory={openStory} onBack={() => setSearching(false)} />
           </View>
         ) : null}
         {story ? <StoryScreen story={story} onBack={() => setStory(null)} /> : null}
