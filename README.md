@@ -1,11 +1,27 @@
 # feedbrief
 
-feedbrief reads RSS and Atom feeds, groups duplicate stories, and prints a short daily digest.
-It is a small Go program with readable terminal output and a stable JSON Lines format for other tools. The digest itself uses only the Go standard library; the one dependency is the official Anthropic Go SDK, used only for story summaries (`internal/summarize`).
+feedbrief reads RSS and Atom feeds, groups reports of the same story, and ranks the day's news by how many independent outlets reported it.
+
+<p>
+  <img src="docs/screenshots/today.png" width="195" alt="Today screen: the top story with a picture, confirmed by 3 outlets">
+  <img src="docs/screenshots/today-by-topic.png" width="195" alt="Today screen scrolled down: headlines grouped by topic, with new stories marked and read ones dimmed">
+  <img src="docs/screenshots/story.png" width="195" alt="Story screen: summary, link to the article and the other outlets that reported it">
+  <img src="docs/screenshots/topics.png" width="195" alt="Topics screen: a switch for each topic and for the morning notification">
+</p>
+
+_The stories, outlets and pictures in these screenshots are made up._
+
+One Go codebase and one app give you three ways to read it:
+
+- **Command line:** `feedbrief` prints the digest as text, or as JSON Lines in a stable format for other tools.
+- **Server:** `feedbrief serve` offers the digest as a small HTTP API and hosts the website. It runs on Render's free plan.
+- **Website:** made for a phone and can be added to the Home Screen. It has topics, search, saved stories and a morning notification with the top headlines. The same Expo code is the base for native apps, which aren't released yet.
+
+The digest uses only the Go standard library, and so do the encrypted push messages. The one Go dependency is the official Anthropic SDK, for [summaries](#summaries) that are off unless you set an API key. Everything in the screenshots works without one.
 
 ## Install
 
-Requires Go 1.24.7 or later (the version in `go.mod`).
+Requires Go 1.25 or later (the version in `go.mod`).
 
 ```sh
 go install github.com/omerlevy11/feedbrief/cmd/feedbrief@latest
@@ -26,7 +42,7 @@ Create a config file listing your feeds. Each feed has a `name`, an http(s) `url
 }
 ```
 
-A five-feed example is in [examples/config.json](examples/config.json). By default feedbrief reads `<user config dir>/feedbrief/config.json`: `~/.config/feedbrief/config.json` on Linux, `~/Library/Application Support/feedbrief/config.json` on macOS, and `%AppData%\feedbrief\config.json` on Windows.
+An example with 23 feeds in 10 topics is in [examples/config.json](examples/config.json). By default feedbrief reads `<user config dir>/feedbrief/config.json`: `~/.config/feedbrief/config.json` on Linux, `~/Library/Application Support/feedbrief/config.json` on macOS, and `%AppData%\feedbrief\config.json` on Windows.
 
 ```sh
 feedbrief                                   # last 24 hours, text
@@ -100,12 +116,18 @@ The image uses `examples/config.json` as its feed list. To change the feeds, edi
 
 What the free plan means for feedbrief:
 
-- The service sleeps after 15 minutes without requests and takes about a minute to wake. While it sleeps, the feeds aren't refreshed, so the first request after a sleep waits for the wake-up and a fresh fetch. To keep it awake, set the service's address (for example `https://feedbrief.onrender.com`) as the repository variable `FEEDBRIEF_URL` under Settings > Secrets and variables > Actions > Variables. The `Keep server awake` workflow then requests `/healthz` every 10 minutes. Running all month uses about 744 of Render's 750 free hours per workspace, so this leaves no room for a second free service. GitHub can start scheduled runs late, so an occasional wake-up wait can still happen.
+- The service sleeps after 15 minutes without requests and takes about a minute to wake. While it sleeps, the feeds aren't refreshed, so the first request after a sleep waits for the wake-up and a fresh fetch. To keep it awake, set the service's address (for example `https://your-service.onrender.com`) as the repository variable `FEEDBRIEF_URL` under Settings > Secrets and variables > Actions > Variables. The `Keep server awake` workflow then requests `/healthz` every 10 minutes. Running all month uses about 744 of Render's 750 free hours per workspace, so this leaves no room for a second free service. GitHub can start scheduled runs late, so an occasional wake-up wait can still happen.
 - Everything is kept in memory, so a sleep, restart or deploy clears the digest, the cached briefs and details, and the daily call count. Each wake makes one matching call and rewrites one brief per topic; with the example config that is 3 Haiku calls, a fraction of a cent (an estimate, not measured), and details opened again are paid again. `--max-summaries` limits calls per run, not per day across restarts, so set a monthly spend limit in the Anthropic Console as the real ceiling.
 
 ## App
 
-`app/` holds the Expo (React Native, TypeScript) app for Android, iPhone and the web. It signs in with the server address and token, then shows Today (ranked headlines by topic), a story screen with links to every outlet that reported it, and a topic picker.
+`app/` holds the Expo (React Native, TypeScript) app for Android, iPhone and the web. The web version is the one in use; Android and iPhone share the same code but have no installable build yet. The app signs in with the server address and token, then offers:
+
+- **Today:** the top story, then five headlines per topic with a See all button. Stories that are new since your last visit are marked, and ones you've read are dimmed. Pull down to refresh.
+- **Story:** the feed's summary, a link to the article, and links to every other outlet that reported it. Compare on Ground News copies the article's link and opens Ground News, where you paste it.
+- **Search:** finds words in today's stories.
+- **Saved:** stories you keep for later, stored on the device.
+- **Topics:** chooses which topics Today shows, and turns on the [morning notification](#morning-notification) (website only).
 
 ```sh
 cd app
@@ -119,7 +141,7 @@ npx expo export --platform web  # web build in app/dist
 
 ## Sample output
 
-A real run against the five feeds in [examples/config.json](examples/config.json) on 2026-12-18 at 14:50 UTC printed 82 stories. Excerpt:
+A real run on 2026-12-18 at 14:50 UTC, with the five feeds the example config had then, printed 82 stories. Excerpt:
 
 ```text
 Ukraine strikes Russian bridge to Crimea, Moscow-installed official says
@@ -140,7 +162,7 @@ We have never seen this many cyber-attacks. This is why they're happening
 
 The last line of each story says how many independent trusted outlets reported it (see [Trust and corroboration](#trust-and-corroboration)). In this run, BBC World and BBC Technology carried the same article, so it counts as one outlet.
 
-The same story as JSON Lines (`--json`):
+The same story as JSON Lines (`--json`; `image_url` was added after this run):
 
 ```json
 {"id":"3b2c460c2767d28d0a3838a0e2cd8b29","title":"We have never seen this many cyber-attacks. This is why they're happening","url":"https://www.bbc.co.uk/news/articles/cm879zv1v791o?at_medium=RSS&at_campaign=rss","source":"BBC World","category":"world","published_at":"2026-12-18T11:56:13Z","summary":"There has been an explosion in hacking in the last two months, hitting services and big brands alike.","also_reported_by":[{"source":"BBC Technology","url":"https://www.bbc.co.uk/news/articles/cm879zv1v791o?at_medium=RSS&at_campaign=rss"}],"confirmed_by":1}
@@ -151,15 +173,16 @@ The same story as JSON Lines (`--json`):
 With `--json`, feedbrief prints one object per line, in the same order as the text output. This format is a stable contract:
 
 ```json
-{"id":"string","title":"string","url":"string","source":"string","category":"string or null","published_at":"RFC 3339 string or null","summary":"string","also_reported_by":[{"source":"string","url":"string"}],"confirmed_by":0}
+{"id":"string","title":"string","url":"string","source":"string","category":"string or null","published_at":"RFC 3339 string or null","summary":"string","image_url":"string or null","also_reported_by":[{"source":"string","url":"string"}],"confirmed_by":0}
 ```
 
 - `id` is the first 32 hex characters of the SHA-256 of the story's normalized URL, so it is the same across runs.
 - `source` and `category` come from your config. `category` is `null` when the feed has none.
 - `published_at` is in UTC, or `null` when the feed gives no usable date.
 - `summary` is plain text, the feed's whole snippet up to 1,200 characters. It may be empty. The text output shortens it to 280.
+- `image_url` is the https address of the feed's picture for the story, or `null` when it has none. Added in v0.2.
 - `also_reported_by` lists the other feeds that carried the story. It is always an array.
-- `confirmed_by` is the number of independent trusted outlets that reported the story, an integer of 0 or more. Added after v0.1; consumers that ignore unknown fields are unaffected.
+- `confirmed_by` is the number of independent trusted outlets that reported the story, an integer of 0 or more. Added in v0.2; consumers that ignore unknown fields are unaffected.
 
 ## How deduplication works
 
