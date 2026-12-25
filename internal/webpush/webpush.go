@@ -34,6 +34,10 @@ const MaxPayload = 3000
 // recordSize is the aes128gcm record size; one record holds the payload.
 const recordSize = 4096
 
+// pointLen is the size of an uncompressed P-256 public key, the key ID in
+// the aes128gcm header.
+const pointLen = 65
+
 // ErrGone means the push service no longer knows the subscription (the
 // user turned notifications off or removed the app), so it should be dropped.
 var ErrGone = errors.New("webpush: subscription is gone")
@@ -249,7 +253,7 @@ func encrypt(uaPub *ecdh.PublicKey, auth, payload []byte) ([]byte, error) {
 	header := make([]byte, 0, 21+len(asPub))
 	header = append(header, salt...)
 	header = binary.BigEndian.AppendUint32(header, recordSize)
-	header = append(header, byte(len(asPub)))
+	header = append(header, pointLen)
 	header = append(header, asPub...)
 	plain := append(append([]byte{}, payload...), 2) // 2 marks the last record
 	return gcm.Seal(header, nonce, plain, nil), nil
