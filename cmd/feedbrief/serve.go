@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"time"
+	_ "time/tzdata" // the container image has no time zone files
 
 	"github.com/omerlevy11/feedbrief/internal/config"
 	"github.com/omerlevy11/feedbrief/internal/fetch"
 	"github.com/omerlevy11/feedbrief/internal/pipeline"
 	"github.com/omerlevy11/feedbrief/internal/server"
 	"github.com/omerlevy11/feedbrief/internal/summarize"
+	"github.com/omerlevy11/feedbrief/internal/webpush"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
@@ -29,7 +31,11 @@ const (
 	defaultMaxSummaries = 200
 	briefTTL            = 24 * time.Hour
 	shutdownGrace       = 5 * time.Second
-	serveHelp           = `
+	defaultMorning      = "07:00"
+	defaultMorningTZ    = "Asia/Jerusalem"
+	// pushContact is the contact push services see in each request.
+	pushContact = "https://github.com/omerlevy11/feedbrief"
+	serveHelp   = `
 Serves the digest over a read-only HTTP API. The feeds are fetched at start
 and then every -refresh interval; requests read the latest result.
 
@@ -44,6 +50,12 @@ written by Claude Haiku and need ANTHROPIC_API_KEY; without it they answer
 different headlines, so it counts as confirmed by each outlet. Briefs are
 written after each refresh when missing or a day old. At most
 -max-summaries Claude calls are made per day (UTC).
+
+The morning notification sends the top headlines in each device's topics
+at -morning in -morning-tz to devices that turned it on in the app
+(endpoints under /v1/push/). Its signing key is derived from the token, so
+changing the token means turning notifications on again. Use -morning ""
+to turn it off.
 `
 )
 
@@ -57,6 +69,11 @@ type serveOptions struct {
 
 	maxSummaries int
 	webDir       string
+
+	morning                 string // "HH:MM", or empty for off
+	morningTZ               string
+	morningHour, morningMin int
+	morningLoc              *time.Location
 }
 
 // serve runs the HTTP API until ctx is cancelled and returns the exit code.
@@ -125,6 +142,23 @@ func serve(ctx context.Context, args []string, stderr io.Writer, e env) int {
 	}()
 
 	handler := server.Handler(store, token, sums)
+	if opts.morning != "" {
+		keys, err := webpush.KeysFromSecret(token)
+		if err != nil {
+			warnf(stderr, "%s serve: %v\n", programName, err)
+			return exitUsage
+		}
+		sender := &webpush.Sender{Keys: keys, Client: &http.Client{Timeout: 30 * time.Second}, Subject: pushContact}
+		morning := &server.Morning{Pusher: sender, Key: keys.PublicKey(), Logf: logger.Printf}
+		handler = server.WithPush(handler, token, store, morning)
+		pushDone := make(chan struct{})
+		go func() {
+			defer close(pushDone)
+			morning.Loop(ctx, store, opts.morningHour, opts.morningMin, opts.morningLoc, e.now)
+		}()
+		defer func() { cancel(); <-pushDone }()
+		logger.Printf("morning notification at %s %s", opts.morning, opts.morningTZ)
+	}
 	if opts.webDir != "" {
 		handler = server.WithWeb(handler, os.DirFS(opts.webDir))
 		logger.Printf("serving the web app from %s", opts.webDir)
@@ -168,6 +202,8 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 	fs.IntVar(&opts.workers, "workers", fetch.DefaultWorkers, "maximum feeds fetched at once")
 	fs.DurationVar(&opts.timeout, "timeout", fetch.DefaultTimeout, "timeout for each feed")
 	fs.StringVar(&opts.webDir, "web-dir", "", "serve the app's web build from this directory at /")
+	fs.StringVar(&opts.morning, "morning", defaultMorning, "time of the morning notification, HH:MM; empty turns it off")
+	fs.StringVar(&opts.morningTZ, "morning-tz", defaultMorningTZ, "time zone of -morning")
 	fs.IntVar(&opts.maxSummaries, "max-summaries", defaultMaxSummaries, "most Claude calls per day (UTC); cached answers do not count")
 	fs.Usage = func() {
 		warnf(fs.Output(), "Usage of %s serve:\n  %s serve [flags]\n%s\nFlags:\n", programName, programName, serveHelp)
@@ -193,6 +229,21 @@ func parseServeFlags(args []string, stderr io.Writer) (serveOptions, error) {
 		problem = "-max-summaries must be at least 1"
 	case opts.webDir != "" && !isDir(opts.webDir):
 		problem = fmt.Sprintf("-web-dir %q is not a directory", opts.webDir)
+	}
+	if problem == "" && opts.morning != "" {
+		t, err := time.Parse("15:04", opts.morning)
+		if err != nil {
+			problem = fmt.Sprintf("-morning %q is not a time like 07:00", opts.morning)
+		} else {
+			opts.morningHour, opts.morningMin = t.Hour(), t.Minute()
+		}
+	}
+	if problem == "" && opts.morning != "" {
+		loc, err := time.LoadLocation(opts.morningTZ)
+		if err != nil {
+			problem = fmt.Sprintf("-morning-tz %q is not a time zone", opts.morningTZ)
+		}
+		opts.morningLoc = loc
 	}
 	if problem != "" {
 		warnf(stderr, "%s serve: %s\n", programName, problem)
