@@ -126,6 +126,8 @@ func TestServeUsageErrors(t *testing.T) {
 		"zero workers":     {"serve", "--workers", "0"},
 		"negative timeout": {"serve", "--timeout", "-1s"},
 		"zero summaries":   {"serve", "--max-summaries", "0"},
+		"bad morning time": {"serve", "--morning", "7am"},
+		"bad time zone":    {"serve", "--morning-tz", "Mars/Olympus"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -386,5 +388,24 @@ func TestServeWebDirMustExist(t *testing.T) {
 	code := run(context.Background(), []string{"serve", "--config", standardFeeds(t), "--web-dir", filepath.Join(t.TempDir(), "nope")}, io.Discard, &errOut, serveEnv("s3cret"))
 	if code != exitUsage || !strings.Contains(errOut.String(), "web-dir") {
 		t.Errorf("code = %d, stderr = %q; want a usage error naming -web-dir", code, errOut.String())
+	}
+}
+
+func TestServeMorningPush(t *testing.T) {
+	addr, stderr, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms"}, serveEnv("s3cret"))
+	code, body := getReady(t, addr, "/v1/push/key", "s3cret")
+	var got struct{ Key string }
+	if err := json.Unmarshal(body, &got); code != http.StatusOK || err != nil || len(got.Key) != 87 {
+		t.Fatalf("GET /v1/push/key = %d %s, want a base64url P-256 key", code, body)
+	}
+	if log := stderr(); !strings.Contains(log, "morning notification at 07:00 Asia/Jerusalem") {
+		t.Errorf("log does not say when the morning notification goes out:\n%s", log)
+	}
+}
+
+func TestServeMorningOff(t *testing.T) {
+	addr, _, _ := startServe(t, []string{"--config", standardFeeds(t), "--timeout", "200ms", "--morning", ""}, serveEnv("s3cret"))
+	if code, _ := getReady(t, addr, "/v1/push/key", "s3cret"); code != http.StatusNotFound {
+		t.Errorf("GET /v1/push/key with --morning \"\" = %d, want 404", code)
 	}
 }

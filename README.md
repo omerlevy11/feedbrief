@@ -77,6 +77,21 @@ The brief and detail endpoints are written by Claude Haiku (`claude-haiku-5-5`) 
 - After each refresh, one Claude call groups stories that report the same event under different headlines, using each story's lead title and snippet. Merged stories list every report and count each trusted outlet toward `confirmed_by`. A group is ignored if it spans topics or names one source twice. If the call fails or the daily limit is reached, the digest is served unmatched. With about 75 stories, the prompt is roughly 22,000 characters.
 - At most `--max-summaries` Claude calls (default 200) are made per day, counted in UTC; cached answers don't count. Past the limit, detail answers 429. If Claude fails or declines, detail answers 502 and nothing is cached. Each call has a 45-second limit.
 
+### Morning notification
+
+At `--morning` (default `07:00`) in `--morning-tz` (default `Asia/Jerusalem`), the server sends each device that turned the notification on in the app its top 3 headlines in that device's topics, as a Web Push message. On an iPhone this needs the website added to the Home Screen (iOS 16.4 or later). Apple, Google and Mozilla's push services are free and need no developer account. `--morning ""` turns it off.
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /v1/push/key` | `{"key"}`: the key the browser subscribes with |
+| `PUT /v1/push/subscription` | saves the browser's push subscription plus `topics` and `app_url` |
+| `DELETE /v1/push/subscription` | forgets it, by `{"endpoint"}` |
+| `POST /v1/push/test` | sends the notification now: `{"sent"}` |
+
+- Messages are encrypted and signed in Go's standard library (RFC 8291 and RFC 8292). The signing key is derived from `FEEDBRIEF_TOKEN`, so it survives restarts; changing the token means turning the notification on again.
+- Subscriptions only go to known push services, at most 20 devices.
+- Subscriptions are kept in memory. The app sends its subscription again every time it opens, so after a restart a device gets the notification again once the app has been opened. If the server is asleep at 07:00, that morning's notification is skipped.
+
 ### Deploy on Render
 
 The repo has a `Dockerfile` and a `render.yaml` Blueprint for one free Render web service in Frankfurt. In the Render dashboard, choose New > Blueprint, pick this repository, and paste your Anthropic API key when asked. Render generates `FEEDBRIEF_TOKEN`; copy it from the service's Environment page into the app. Every push to `main` redeploys. The image includes the app's web build, so the service's address opens the app in a browser; sign in there with the same address and token.
