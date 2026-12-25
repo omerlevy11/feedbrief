@@ -148,10 +148,11 @@ With `--json`, feedbrief prints one object per line, in the same order as the te
 
 ## How deduplication works
 
-Two passes, kept deliberately simple:
+Three checks, kept deliberately simple:
 
 1. **Same URL.** Links are normalized before comparing: the scheme becomes https, the host is lowercased, and default ports, user info, `#fragments`, trailing slashes and tracking parameters (`utm_*`, `fbclid`, `gclid`) are removed. The remaining query parameters are sorted. Items whose normalized links match are one story.
 2. **Similar title.** Each title is lowercased and split into words, and common stopwords ("the", "of", "in", ...) are removed. Two stories match when the Jaccard similarity of their word sets (shared words divided by all distinct words) is at least 0.6. Titles with fewer than three words left only match by URL, so generic titles like "Live updates" don't merge. Matching is transitive: if A matches B and B matches C, all three are one story.
+3. **Similar report from another outlet.** Each report's title and summary are split into words the same way, with a longer stopword list, possessive 's and plural s removed. Each word is weighted by how rare it is among all reports in the run, and title words count twice. Two reports from different sites, published within 48 hours of each other, match when the cosine similarity of their weighted words is at least 0.35. This catches the same story under different headlines ("US and China agree to extend trade truce by six months" and "U.S. and China agree to extend their trade truce for 6 months") without an AI call. The threshold was picked on a day of real feeds to keep false matches rare, so it still misses some true ones. Closely related reports about one event, such as two angles on the same ceasefire, can end up as one story.
 
 Within a story, the earliest dated report leads and supplies the title, link and summary. The others are listed under "Also reported by".
 
@@ -163,7 +164,7 @@ Each story gets `confirmed_by`: the number of distinct sites (link hosts, ignori
 
 Stories are ranked by `confirmed_by`, highest first, then newest first, with undated stories last within each count.
 
-This only counts reports that deduplication grouped together. Outlets often word the same story differently, so title matching misses many of them, and in the CLI most stories show as unconfirmed. `feedbrief serve` with an API key also asks Claude, after each refresh, which stories report the same event, merges them, recounts `confirmed_by` and ranks again (see [Summaries](#summaries)).
+This only counts reports that deduplication grouped together. Outlets often word the same story differently, and check 3 still misses some of them. `feedbrief serve` with an API key also asks Claude, after each refresh, which stories report the same event, merges them, recounts `confirmed_by` and ranks again (see [Summaries](#summaries)).
 
 ## Security
 
