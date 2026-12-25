@@ -8,6 +8,8 @@ import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 import { createClient, type Story } from './src/api';
 import { ConnectScreen } from './src/ConnectScreen';
 import { loadHistory, remember, saveHistory, type History } from './src/history';
+import { loadSaved, storeSaved, toggleSaved } from './src/saved';
+import { SavedScreen } from './src/SavedScreen';
 import { SearchScreen } from './src/SearchScreen';
 import { StoryScreen } from './src/StoryScreen';
 import { TodayScreen } from './src/TodayScreen';
@@ -26,6 +28,9 @@ export default function App() {
   const [topics, setTopics] = useState<string[]>([]);
   const [pickingTopics, setPickingTopics] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [showingSaved, setShowingSaved] = useState(false);
+  // undefined while it loads.
+  const [saved, setSaved] = useState<Story[] | undefined>(undefined);
   // undefined while it loads. seenBefore is what earlier visits showed, kept
   // from app start so a refresh doesn't clear the New marks.
   const [history, setHistory] = useState<History | undefined>(undefined);
@@ -47,6 +52,7 @@ export default function App() {
 
   useEffect(() => {
     loadTopics().then(setTopics, () => {});
+    loadSaved().then(setSaved, () => setSaved([]));
     loadHistory().then(
       (h) => {
         setHistory(h);
@@ -57,21 +63,22 @@ export default function App() {
     loadSettings().then(setSettings, () => setSettings(null));
   }, []);
 
-  // Android's back button closes an open story, then search or the topic
-  // picker.
+  // Android's back button closes an open story, then search, saved stories
+  // or the topic picker.
   useEffect(() => {
-    if (!story && !pickingTopics && !searching) return;
+    if (!story && !pickingTopics && !searching && !showingSaved) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (story) {
         setStory(null);
       } else {
         setPickingTopics(false);
         setSearching(false);
+        setShowingSaved(false);
       }
       return true;
     });
     return () => sub.remove();
-  }, [story, pickingTopics, searching]);
+  }, [story, pickingTopics, searching, showingSaved]);
 
   function updateHistory(change: (h: History) => History) {
     setHistory((h) => {
@@ -84,6 +91,14 @@ export default function App() {
   function openStory(s: Story) {
     updateHistory((h) => ({ ...h, read: remember(h.read, [s.id]) }));
     setStory(s);
+  }
+
+  function toggleSave(s: Story) {
+    setSaved((list) => {
+      const next = toggleSaved(list ?? [], s);
+      storeSaved(next).catch(() => {});
+      return next;
+    });
   }
 
   const marks = useMemo(
@@ -109,18 +124,19 @@ export default function App() {
     await clearSettings();
     setStory(null);
     setSearching(false);
+    setShowingSaved(false);
     setSettings(null);
   }
 
   let body;
-  if (settings === undefined || history === undefined || !(fontsLoaded || fontError)) {
+  if (settings === undefined || history === undefined || saved === undefined || !(fontsLoaded || fontError)) {
     body = <ActivityIndicator style={styles.center} color={colors.accent} />;
   } else if (settings === null) {
     body = <ConnectScreen check={check} onConnected={connected} />;
   } else if (client) {
     // Today and search stay mounted under an open story or the picker, so
     // going back doesn't fetch again or lose the search.
-    const covered = story !== null || pickingTopics || searching;
+    const covered = story !== null || pickingTopics || searching || showingSaved;
     body = (
       <>
         <View style={covered ? styles.hidden : styles.container}>
@@ -131,6 +147,7 @@ export default function App() {
             topics={topics}
             onOpenTopics={() => setPickingTopics(true)}
             onOpenSearch={() => setSearching(true)}
+            onOpenSaved={() => setShowingSaved(true)}
             marks={marks}
           />
         </View>
@@ -139,7 +156,19 @@ export default function App() {
             <SearchScreen client={client} onOpenStory={openStory} onBack={() => setSearching(false)} />
           </View>
         ) : null}
-        {story ? <StoryScreen story={story} onBack={() => setStory(null)} /> : null}
+        {showingSaved ? (
+          <View style={story ? styles.hidden : styles.container}>
+            <SavedScreen stories={saved} onOpenStory={openStory} onBack={() => setShowingSaved(false)} />
+          </View>
+        ) : null}
+        {story ? (
+          <StoryScreen
+            story={story}
+            onBack={() => setStory(null)}
+            saved={saved.some((s) => s.id === story.id)}
+            onToggleSave={() => toggleSave(story)}
+          />
+        ) : null}
         {pickingTopics ? (
           <TopicsScreen client={client} selected={topics} onChange={changeTopics} onDone={() => setPickingTopics(false)} />
         ) : null}
