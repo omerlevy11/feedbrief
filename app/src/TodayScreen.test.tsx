@@ -136,3 +136,30 @@ test('leads with the top story and shows feed pictures', async () => {
   // The lead isn't listed twice.
   expect(screen.getAllByText('Quake hits coast')).toHaveLength(1);
 });
+
+test('shows five stories per topic until See all is pressed', async () => {
+  const many: Digest = {
+    ...digest,
+    stories: [
+      story({ id: 'lead', title: 'Lead story', category: 'tech' }),
+      ...Array.from({ length: 7 }, (_, i) => story({ id: `w${i}`, title: `World story ${i + 1}`, category: 'world' })),
+    ],
+  };
+  await render(<TodayScreen client={client(async () => many)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+
+  expect(await screen.findByText('World story 5')).toBeOnTheScreen();
+  expect(screen.queryByText('World story 6')).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'See all 7 World stories' }));
+
+  expect(screen.getByText('World story 7')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: 'Show fewer World stories' }));
+  expect(screen.queryByText('World story 6')).toBeNull();
+});
+
+test('has no See all button for a topic with five stories or fewer', async () => {
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} />);
+
+  await screen.findByText('Quake hits coast');
+  expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
+});
