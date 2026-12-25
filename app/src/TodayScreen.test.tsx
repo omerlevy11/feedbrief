@@ -39,7 +39,7 @@ const digest: Digest = {
 };
 
 test('groups headlines by topic in the order the server ranked them', async () => {
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />);
 
   expect(await screen.findByText('Quake hits coast')).toBeOnTheScreen();
   const headers = screen.getAllByRole('header').map((h) => h.props.children);
@@ -50,7 +50,7 @@ test('groups headlines by topic in the order the server ranked them', async () =
 
 test('opens a story when its headline is pressed', async () => {
   const onOpenStory = jest.fn();
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={onOpenStory} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />);
 
   await fireEvent.press(await screen.findByText('New chip announced'));
 
@@ -66,6 +66,7 @@ test('names feeds that failed', async () => {
       topics={[]}
       onOpenTopics={jest.fn()}
       onOpenSearch={jest.fn()}
+      onOpenSaved={jest.fn()}
     />,
   );
 
@@ -79,7 +80,7 @@ test('shows a message and retries after a failure', async () => {
     if (calls === 1) throw new ApiError('not_ready', 'the first refresh has not finished yet', 503);
     return digest;
   });
-  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
+  await render(<TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />);
 
   expect(await screen.findByText(/just woke up/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -99,6 +100,7 @@ test('offers to disconnect when the token is wrong', async () => {
       topics={[]}
       onOpenTopics={jest.fn()}
       onOpenSearch={jest.fn()}
+      onOpenSaved={jest.fn()}
     />,
   );
 
@@ -111,7 +113,7 @@ test('asks only for the chosen topics and opens the picker', async () => {
   const c = client(async () => digest);
   const onOpenTopics = jest.fn();
   await render(
-    <TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={['world']} onOpenTopics={onOpenTopics} onOpenSearch={jest.fn()} />,
+    <TodayScreen client={c} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={['world']} onOpenTopics={onOpenTopics} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />,
   );
 
   await screen.findByText('Quake hits coast');
@@ -130,7 +132,7 @@ test('leads with the top story and shows feed pictures', async () => {
       story({ id: 'c', title: 'Ceasefire talks', category: 'world' }),
     ],
   };
-  await render(<TodayScreen client={client(async () => withPictures)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => withPictures)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />);
 
   expect(await screen.findByTestId('lead-picture')).toHaveProp('source', { uri: 'https://img.example/a.jpg' });
   expect(screen.getByTestId('picture-b')).toHaveProp('source', { uri: 'https://img.example/b.jpg' });
@@ -142,7 +144,7 @@ test('leads with the top story and shows feed pictures', async () => {
 test('opens search from the header', async () => {
   const onOpenSearch = jest.fn();
   await render(
-    <TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={onOpenSearch} />,
+    <TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={onOpenSearch} onOpenSaved={jest.fn()} />,
   );
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Search' }));
@@ -158,7 +160,7 @@ test('shows five stories per topic until See all is pressed', async () => {
       ...Array.from({ length: 7 }, (_, i) => story({ id: `w${i}`, title: `World story ${i + 1}`, category: 'world' })),
     ],
   };
-  await render(<TodayScreen client={client(async () => many)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => many)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />);
 
   expect(await screen.findByText('World story 5')).toBeOnTheScreen();
   expect(screen.queryByText('World story 6')).toBeNull();
@@ -171,7 +173,7 @@ test('shows five stories per topic until See all is pressed', async () => {
 });
 
 test('has no See all button for a topic with five stories or fewer', async () => {
-  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} />);
+  await render(<TodayScreen client={client(async () => digest)} onOpenStory={jest.fn()} onDisconnect={jest.fn()} topics={[]} onOpenTopics={jest.fn()} onOpenSearch={jest.fn()} onOpenSaved={jest.fn()} />);
 
   await screen.findByText('Quake hits coast');
   expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
@@ -187,6 +189,7 @@ test('marks stories that are new since the last visit and dims read ones', async
       topics={[]}
       onOpenTopics={jest.fn()}
       onOpenSearch={jest.fn()}
+      onOpenSaved={jest.fn()}
       marks={{ seenBefore: ['a', 'b'], read: new Set(['b', 'c']), onShown }}
     />,
   );
@@ -210,6 +213,7 @@ test('marks nothing new on the first visit', async () => {
       topics={[]}
       onOpenTopics={jest.fn()}
       onOpenSearch={jest.fn()}
+      onOpenSaved={jest.fn()}
       marks={{ seenBefore: null, read: new Set(), onShown: jest.fn() }}
     />,
   );
@@ -217,4 +221,23 @@ test('marks nothing new on the first visit', async () => {
   await screen.findByText('Quake hits coast');
   expect(screen.queryByText('New')).toBeNull();
   expect(screen.queryByText(/new since your last visit/)).toBeNull();
+});
+
+test('opens saved stories from the header', async () => {
+  const onOpenSaved = jest.fn();
+  await render(
+    <TodayScreen
+      client={client(async () => digest)}
+      onOpenStory={jest.fn()}
+      onDisconnect={jest.fn()}
+      topics={[]}
+      onOpenTopics={jest.fn()}
+      onOpenSearch={jest.fn()}
+      onOpenSaved={onOpenSaved}
+    />,
+  );
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Saved' }));
+
+  expect(onOpenSaved).toHaveBeenCalled();
 });
