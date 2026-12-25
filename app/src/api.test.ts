@@ -112,3 +112,68 @@ test('stories carry the feed picture, or null when there is none', async () => {
   expect(stories[0].imageUrl).toBe('https://ichef.example/1.jpg');
   expect(stories[1].imageUrl).toBeNull();
 });
+
+function recordingFetch(status: number, body: unknown) {
+  const calls: { url: string; method: string; body: unknown; headers: Record<string, string> }[] = [];
+  const fetchFn = async (url: string, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
+    calls.push({
+      url,
+      method: init?.method ?? 'GET',
+      body: init?.body ? JSON.parse(init.body) : undefined,
+      headers: init?.headers ?? {},
+    });
+    return status === 204
+      ? new Response(null, { status })
+      : new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { fetchFn, calls };
+}
+
+const sub = { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'pk', auth: 'au' } };
+
+test('getPushKey returns the server key', async () => {
+  const { fetchFn, calls } = recordingFetch(200, { key: 'BKey' });
+  const client = createClient({ baseUrl: 'https://f.example', token: 't', fetch: fetchFn });
+
+  expect(await client.getPushKey()).toBe('BKey');
+  expect(calls[0].url).toBe('https://f.example/v1/push/key');
+});
+
+test('savePushSubscription puts the subscription with topics and the app address', async () => {
+  const { fetchFn, calls } = recordingFetch(204, null);
+  const client = createClient({ baseUrl: 'https://f.example', token: 't', fetch: fetchFn });
+
+  await client.savePushSubscription(sub, ['tech'], 'https://f.example/');
+
+  expect(calls[0]).toEqual({
+    url: 'https://f.example/v1/push/subscription',
+    method: 'PUT',
+    body: { ...sub, topics: ['tech'], app_url: 'https://f.example/' },
+    headers: { Authorization: 'Bearer t', 'Content-Type': 'application/json' },
+  });
+});
+
+test('deletePushSubscription forgets it by endpoint', async () => {
+  const { fetchFn, calls } = recordingFetch(204, null);
+  const client = createClient({ baseUrl: 'https://f.example', token: 't', fetch: fetchFn });
+
+  await client.deletePushSubscription(sub.endpoint);
+
+  expect(calls[0].method).toBe('DELETE');
+  expect(calls[0].body).toEqual({ endpoint: sub.endpoint });
+});
+
+test('sendTestPush returns how many were sent', async () => {
+  const { fetchFn, calls } = recordingFetch(200, { sent: 1 });
+  const client = createClient({ baseUrl: 'https://f.example', token: 't', fetch: fetchFn });
+
+  expect(await client.sendTestPush()).toBe(1);
+  expect(calls[0].method).toBe('POST');
+});
+
+test('a push call that fails throws an ApiError', async () => {
+  const { fetchFn } = recordingFetch(404, { error: 'not found' });
+  const client = createClient({ baseUrl: 'https://f.example', token: 't', fetch: fetchFn });
+
+  await expect(client.getPushKey()).rejects.toMatchObject({ kind: 'not_found' });
+});

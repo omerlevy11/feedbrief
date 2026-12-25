@@ -15,6 +15,7 @@ import { StoryScreen } from './src/StoryScreen';
 import { TodayScreen } from './src/TodayScreen';
 import { TopicsScreen } from './src/TopicsScreen';
 import { colors } from './src/theme';
+import { useMorning } from './src/useMorning';
 import { clearSettings, loadSettings, loadTopics, saveSettings, saveTopics, type Settings } from './src/settings';
 
 async function check(serverUrl: string, token: string) {
@@ -49,6 +50,7 @@ export default function App() {
     () => (settings ? createClient({ baseUrl: settings.serverUrl, token: settings.token }) : null),
     [settings],
   );
+  const morning = useMorning(client, topics);
 
   useEffect(() => {
     loadTopics().then(setTopics, () => {});
@@ -170,7 +172,13 @@ export default function App() {
           />
         ) : null}
         {pickingTopics ? (
-          <TopicsScreen client={client} selected={topics} onChange={changeTopics} onDone={() => setPickingTopics(false)} />
+          <TopicsScreen
+            client={client}
+            selected={topics}
+            onChange={changeTopics}
+            onDone={() => setPickingTopics(false)}
+            morning={morning}
+          />
         ) : null}
       </>
     );

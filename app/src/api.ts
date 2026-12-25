@@ -33,7 +33,13 @@ export class ApiError extends Error {
   }
 }
 
-type FetchFn = (url: string, init?: { headers?: Record<string, string> }) => Promise<Response>;
+type FetchFn = (
+  url: string,
+  init?: { method?: string; headers?: Record<string, string>; body?: string },
+) => Promise<Response>;
+
+// A browser PushSubscription as JSON (PushSubscription.toJSON()).
+export type PushSubscriptionJSON = { endpoint?: string; keys?: Record<string, string> };
 
 export type ClientOptions = { baseUrl: string; token: string; fetch?: FetchFn };
 
@@ -81,19 +87,29 @@ function kindFor(status: number): ApiErrorKind {
 export function createClient({ baseUrl, token, fetch: fetchFn = fetch }: ClientOptions) {
   const base = baseUrl.replace(/\/+$/, '');
 
-  async function get<T>(path: string): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    const init: { method?: string; headers: Record<string, string>; body?: string } = { headers };
+    if (method !== 'GET') init.method = method;
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
     let res: Response;
     try {
-      res = await fetchFn(base + path, { headers: { Authorization: `Bearer ${token}` } });
+      res = await fetchFn(base + path, init);
     } catch (e) {
       throw new ApiError('network', e instanceof Error ? e.message : String(e));
     }
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new ApiError(kindFor(res.status), body.error ?? `HTTP ${res.status}`, res.status);
+      const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(kindFor(res.status), errBody.error ?? `HTTP ${res.status}`, res.status);
     }
+    if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
   }
+
+  const get = <T,>(path: string) => request<T>('GET', path);
 
   return {
     async getDigest(topics: string[] = []): Promise<Digest> {
@@ -106,6 +122,18 @@ export function createClient({ baseUrl, token, fetch: fetchFn = fetch }: ClientO
     },
     async getTopics(): Promise<Topic[]> {
       return (await get<{ topics: Topic[] }>('/v1/topics')).topics;
+    },
+    async getPushKey(): Promise<string> {
+      return (await get<{ key: string }>('/v1/push/key')).key;
+    },
+    async savePushSubscription(sub: PushSubscriptionJSON, topics: string[], appUrl: string): Promise<void> {
+      await request<void>('PUT', '/v1/push/subscription', { ...sub, topics, app_url: appUrl });
+    },
+    async deletePushSubscription(endpoint: string): Promise<void> {
+      await request<void>('DELETE', '/v1/push/subscription', { endpoint });
+    },
+    async sendTestPush(): Promise<number> {
+      return (await request<{ sent: number }>('POST', '/v1/push/test')).sent;
     },
   };
 }
