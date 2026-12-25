@@ -10,6 +10,10 @@
 //     all distinct words) is at least TitleThreshold. Titles with fewer than
 //     MinTitleWords words left are matched by URL only, because "Live
 //     updates" from two outlets is rarely the same story.
+//  3. In the same step, reports from different outlets published within
+//     SimilarWindow of each other are merged when their titles and summaries
+//     are similar enough, with rare words weighing more (see similar.go).
+//     This catches reports whose headlines are worded differently.
 //
 // Matching is transitive: if A matches B and B matches C, all three are one
 // story. Within a story, the earliest dated report leads; undated reports
@@ -28,7 +32,6 @@ package dedup
 
 import (
 	"cmp"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -124,13 +127,14 @@ func Group(entries []Entry) []Story {
 			}
 		}
 	}
+	reports := prepareReports(groups)
 	parent := make([]int, len(groups))
 	for i := range parent {
 		parent[i] = i
 	}
 	for a := range groups {
 		for b := a + 1; b < len(groups); b++ {
-			if find(parent, a) != find(parent, b) && anySimilar(tokens[a], tokens[b]) {
+			if find(parent, a) != find(parent, b) && (anySimilar(tokens[a], tokens[b]) || anyClose(reports[a], reports[b])) {
 				union(parent, a, b)
 			}
 		}
@@ -216,13 +220,8 @@ func outlets(ms []member) []string {
 		if !m.entry.Trusted {
 			continue
 		}
-		u, err := url.Parse(m.entry.Item.Link)
-		if err != nil {
-			continue
-		}
-		host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-		if host != "" {
-			outlets[host] = true
+		if h := host(m.entry.Item.Link); h != "" {
+			outlets[h] = true
 		}
 	}
 	return sortedKeys(outlets)
