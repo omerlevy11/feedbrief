@@ -22,6 +22,9 @@ type Section = { title: string; data: Story[] };
 
 const OTHER = 'Other';
 
+// How many stories a topic shows before its See all button.
+export const TOPIC_PREVIEW = 5;
+
 // groupByTopic keeps the server's ranking inside each topic and orders
 // topics by their best story, with uncategorized stories last.
 export function groupByTopic(stories: Story[]): Section[] {
@@ -38,6 +41,8 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
   const [digest, setDigest] = useState<Digest | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  // Topics opened with See all.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   // Bumped to fetch again (pull to refresh, Try again).
   const [attempt, setAttempt] = useState(0);
@@ -103,7 +108,15 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
   const lead = digest.stories[0];
   const sections = groupByTopic(digest.stories)
     .map((sec) => ({ ...sec, data: sec.data.filter((s) => s !== lead) }))
-    .filter((sec) => sec.data.length > 0);
+    .filter((sec) => sec.data.length > 0)
+    .map((sec) => ({ ...sec, total: sec.data.length, data: expanded.has(sec.title) ? sec.data : sec.data.slice(0, TOPIC_PREVIEW) }));
+  const toggle = (title: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
   const updated = new Date(digest.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
@@ -156,8 +169,23 @@ export function TodayScreen({ client, onOpenStory, onDisconnect, topics, onOpenT
         <StoryRow story={item} last={index === section.data.length - 1} onPress={() => onOpenStory(item)} />
       )}
       ListEmptyComponent={lead ? undefined : <Text style={styles.empty}>No stories right now. Pull down to check again.</Text>}
+      renderSectionFooter={({ section }) =>
+        section.total > TOPIC_PREVIEW ? (
+          <SeeAll title={section.title} total={section.total} open={expanded.has(section.title)} onPress={() => toggle(section.title)} />
+        ) : null
+      }
       stickySectionHeadersEnabled={false}
     />
+  );
+}
+
+function SeeAll({ title, total, open, onPress }: { title: string; total: number; open: boolean; onPress: () => void }) {
+  const label = open ? `Show fewer ${title} stories` : `See all ${total} ${title} stories`;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
+      <Text style={styles.seeAllText}>{open ? 'Show fewer' : `See all ${total}`}</Text>
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.accent} />
+    </Pressable>
   );
 }
 
@@ -275,6 +303,8 @@ const styles = StyleSheet.create({
   ago: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
   confirmed: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   confirmedText: { color: colors.confirmed, fontFamily: fonts.medium, fontSize: 13 },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, marginHorizontal: 20, paddingVertical: 12 },
+  seeAllText: { color: colors.accent, fontFamily: fonts.medium, fontSize: 15 },
   pressed: { opacity: 0.7 },
   empty: { color: colors.muted, fontFamily: fonts.body, fontSize: 15, padding: 20 },
 });
